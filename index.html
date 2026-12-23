@@ -14,395 +14,140 @@
   --muted: #b8b8b8;
   --border: #2c2c2c;
 }
-
 * { box-sizing: border-box; }
-
 html, body {
-  margin: 0;
-  padding: 0;
-  background: var(--black);
-  color: #fff;
+  margin: 0; padding: 0; background: var(--black); color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
 }
-
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 .hidden { display: none !important; }
 
-/* Écran d'inscription d'abord */
 #signupScreen {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+  min-height: 100dvh; display: grid; place-items: center; padding: 20px;
   background: radial-gradient(ellipse at top, #4b0d17, transparent 60%), #0a0a0a;
 }
-
 .signup-box {
-  width: 100%;
-  max-width: 420px;
-  background: #141414;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 28px 22px;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, .65);
+  width: 100%; max-width: 420px; background: #141414; border: 1px solid var(--border);
+  border-radius: 20px; padding: 28px 22px; box-shadow: 0 18px 60px rgba(0,0,0,.65);
 }
-
-.signup-box h1 {
-  margin: 0;
-  font-size: 36px;
-  letter-spacing: -0.5px;
-}
-
+.signup-box h1 { margin: 0; font-size: 36px; }
 .signup-box h1 span { color: var(--red); }
-
 .subtitle { color: var(--muted); margin: 6px 0 22px; }
-
 .field {
-  display: block;
-  width: 100%;
-  background: #0c0c0c;
-  color: #fff;
-  border: 1px solid #353535;
-  border-radius: 10px;
-  padding: 13px 14px;
-  margin-bottom: 12px;
+  display: block; width: 100%; background: #0c0c0c; color: #fff;
+  border: 1px solid #353535; border-radius: 10px; padding: 13px 14px; margin-bottom: 12px;
 }
-
 .password-wrapper { position: relative; }
 .password-wrapper .field { padding-right: 48px; }
-
 .eye-button {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #fff;
-  font-size: 19px;
+  position: absolute; top: 4px; right: 6px; width: 40px; height: 40px;
+  border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 19px;
 }
-
 .primary {
-  width: 100%;
-  background: var(--red);
-  color: #fff;
-  border: 0;
-  border-radius: 10px;
-  padding: 13px 16px;
-  font-weight: 700;
+  width: 100%; background: var(--red); color: #fff; border: 0;
+  border-radius: 10px; padding: 13px 16px; font-weight: 700;
 }
-
-.switch-account {
-  margin-top: 18px;
-  text-align: center;
-  color: #ff5b68;
-  font-size: 14px;
-}
-
+.switch-account { margin-top: 18px; text-align: center; color: #ff5b68; font-size: 14px; }
 .notice {
-  display: none;
-  padding: 11px 12px;
-  border-radius: 10px;
-  background: #3b171d;
-  color: #ffc5ca;
-  margin-bottom: 12px;
-  font-size: 14px;
+  display: none; padding: 11px 12px; border-radius: 10px;
+  background: #3b171d; color: #ffc5ca; margin-bottom: 12px; font-size: 14px;
 }
 .notice.show { display: block; }
+.disclaimer { margin-top: 18px; font-size: 12px; color: #8c8c8c; line-height: 1.5; }
 
-.disclaimer {
-  margin-top: 18px;
-  font-size: 12px;
-  color: #8c8c8c;
-  line-height: 1.5;
-}
-
-/* Application plein écran style TikTok / Reels */
-#app {
-  position: relative;
-  min-height: 100dvh;
-  background: #000;
-}
-
+#app { position: relative; min-height: 100dvh; background: #000; }
 .topbar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  background: linear-gradient(180deg, rgba(0,0,0,.72), transparent);
-  pointer-events: none;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 25;
+  display: flex; align-items: center; justify-content: space-between; padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(0,0,0,.72), transparent); pointer-events: none;
 }
-
-.brand {
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  pointer-events: auto;
-  text-shadow: 0 2px 8px rgba(0,0,0,.7);
-}
+.brand { font-size: 24px; font-weight: 800; pointer-events: auto; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
 .brand span { color: var(--red); }
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  pointer-events: auto;
-}
-
+.topbar-actions { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
 .icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 0;
-  background: rgba(0,0,0,.35);
-  color: #fff;
-  font-size: 17px;
-  display: grid;
-  place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; border: 0;
+  background: rgba(0,0,0,.35); color: #fff; font-size: 17px; display: grid; place-items: center;
 }
 
 .feed-stage {
-  height: calc(100dvh - 66px);
-  overflow-y: auto;
-  scroll-snap-type: y mandatory;
-  scrollbar-width: none;
+  height: calc(100dvh - 66px); overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
 }
 .feed-stage::-webkit-scrollbar { display: none; }
-
-.reel {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  scroll-snap-align: start;
-  overflow: hidden;
-  background: #080808;
-}
-
-.reel-bg {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  transform: scale(1.02);
-}
-
+.reel { position: relative; width: 100%; height: 100%; scroll-snap-align: start; overflow: hidden; background: #080808; }
+.reel-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; }
 .reel-vignette {
-  position: absolute;
-  inset: 0;
+  position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(0,0,0,.45) 0%, transparent 25%, transparent 55%, rgba(0,0,0,.82) 100%);
-  pointer-events: none;
 }
-
 .reel-actions {
-  position: absolute;
-  right: 12px;
-  bottom: 24px;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
+  position: absolute; right: 12px; bottom: 24px; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
 }
-
 .avatar-wrap {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  background: linear-gradient(135deg, #b832ff, #ff2638);
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  font-size: 19px;
+  position: relative; width: 48px; height: 48px; border-radius: 50%; border: 2px solid #fff;
+  background: linear-gradient(135deg, #b832ff, #ff2638); display: grid; place-items: center;
+  font-weight: 800; font-size: 19px;
 }
-
 .follow-plus {
-  position: absolute;
-  bottom: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  border: 0;
-  background: var(--red);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 19px;
+  position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+  width: 19px; height: 19px; border-radius: 50%; border: 0; background: var(--red);
+  color: #fff; font-size: 13px; font-weight: 700; line-height: 19px;
 }
-
 .follow-plus.followed { background: #22c55e; }
-
 .action-btn {
-  border: 0;
-  background: transparent;
-  color: #fff;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  text-shadow: 0 2px 6px rgba(0,0,0,.85);
+  border: 0; background: transparent; color: #fff; padding: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; text-shadow: 0 2px 6px rgba(0,0,0,.85);
 }
-
 .action-icon { font-size: 30px; line-height: 1; }
 .action-btn span:last-child { font-size: 12px; font-weight: 600; }
-
-.reel-meta {
-  position: absolute;
-  left: 16px;
-  right: 78px;
-  bottom: 22px;
-  z-index: 10;
-  text-shadow: 0 2px 8px rgba(0,0,0,.85);
-}
-
+.reel-meta { position: absolute; left: 16px; right: 78px; bottom: 22px; z-index: 10; text-shadow: 0 2px 8px rgba(0,0,0,.85); }
 .reel-meta .handle { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
-.reel-meta .caption { font-size: 14px; line-height: 1.4; margin: 0 0 8px; color: #f3f3f3; }
+.reel-meta .caption { font-size: 14px; line-height: 1.4; margin: 0 0 8px; }
 .reel-meta .sound { font-size: 12px; color: #ddd; }
 
-/* Vues secondaires (Découvrir, Messages, Profil) */
-.page-panel {
-  padding: 74px 16px 86px;
-  max-width: 640px;
-  margin: 0 auto;
-}
+.page-panel { padding: 74px 16px 86px; max-width: 640px; margin: 0 auto; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.secondary { background: #242424; color: #fff; border: 1px solid #3c3c3c; border-radius: 9px; padding: 9px 13px; }
+.row-gap { display: flex; gap: 8px; margin-top: 10px; }
 
-.card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 16px;
-  margin-bottom: 12px;
-}
-
-.secondary {
-  background: #242424;
-  color: #fff;
-  border: 1px solid #3c3c3c;
-  border-radius: 9px;
-  padding: 9px 13px;
-}
-
-/* Modal Publier & Commentaires */
-.sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: rgba(0,0,0,.72);
-  display: grid;
-  align-items: end;
-}
-
-.sheet {
-  background: #161616;
-  border-top: 1px solid #333;
-  border-radius: 20px 20px 0 0;
-  padding: 18px;
-  max-height: 75dvh;
-  overflow-y: auto;
-}
-
-.sheet-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
+.sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.72); display: grid; align-items: end; }
+.sheet { background: #161616; border-top: 1px solid #333; border-radius: 20px 20px 0 0; padding: 18px; max-height: 75dvh; overflow-y: auto; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .sheet textarea {
-  width: 100%;
-  min-height: 95px;
-  background: #0c0c0c;
-  color: #fff;
-  border: 1px solid #363636;
-  border-radius: 10px;
-  padding: 12px;
-  margin-bottom: 12px;
-  resize: vertical;
+  width: 100%; min-height: 95px; background: #0c0c0c; color: #fff;
+  border: 1px solid #363636; border-radius: 10px; padding: 12px; margin-bottom: 12px; resize: vertical;
 }
-
 .comment-item { padding: 10px 0; border-bottom: 1px solid #262626; font-size: 14px; }
 .comment-form { display: flex; gap: 8px; margin-top: 12px; }
 .comment-form input {
-  flex: 1;
-  background: #0c0c0c;
-  color: #fff;
-  border: 1px solid #363636;
-  border-radius: 20px;
-  padding: 10px 14px;
+  flex: 1; background: #0c0c0c; color: #fff; border: 1px solid #363636;
+  border-radius: 20px; padding: 10px 14px;
 }
 
-/* Barre du bas à 5 onglets */
 .bottom-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  height: calc(66px + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  background: #000;
-  border-top: 1px solid #1e1e1e;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  align-items: center;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+  background: #000; border-top: 1px solid #1e1e1e;
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
 }
-
-.nav-item {
-  border: 0;
-  background: transparent;
-  color: #9b9b9b;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  font-size: 19px;
-}
-
+.nav-item { border: 0; background: transparent; color: #9b9b9b; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 19px; }
 .nav-item small { font-size: 10px; font-weight: 600; }
 .nav-item.active { color: #fff; }
-
-.publish-btn {
-  border: 0;
-  background: transparent;
-  display: grid;
-  place-items: center;
-}
-
+.publish-btn { border: 0; background: transparent; display: grid; place-items: center; }
 .publish-pill {
-  width: 46px;
-  height: 30px;
-  border-radius: 9px;
-  background: #fff;
-  color: #000;
-  font-size: 22px;
-  font-weight: 900;
-  line-height: 30px;
-  box-shadow: -3px 0 0 #25f4ee, 3px 0 0 #fe2c55;
+  width: 46px; height: 30px; border-radius: 9px; background: #fff; color: #000;
+  font-size: 22px; font-weight: 900; line-height: 30px; box-shadow: -3px 0 0 #25f4ee, 3px 0 0 #fe2c55;
 }
 </style>
 </head>
 <body>
 
-<!-- 1. INSCRIPTION D'ABORD -->
 <section id="signupScreen">
   <div class="signup-box">
     <h1>Chat<span>Book</span></h1>
     <p class="subtitle">Connecte-toi au monde.</p>
-
     <div id="notice" class="notice" role="alert"></div>
-
     <form id="signupForm">
       <input id="firstName" class="field" type="text" placeholder="Prénom" required>
       <input id="lastName" class="field" type="text" placeholder="Nom de famille" required>
@@ -413,18 +158,11 @@ button { cursor: pointer; }
       </div>
       <button class="primary" type="submit">Créer mon compte de démonstration</button>
     </form>
-
-    <div id="loginButton" class="switch-account" role="button" tabindex="0">
-      J'ai déjà utilisé ChatBook sur cet appareil
-    </div>
-
-    <p class="disclaimer">
-      Version de démonstration : données enregistrées localement dans ce navigateur.
-    </p>
+    <div id="loginButton" class="switch-account" role="button" tabindex="0">J'ai déjà utilisé ChatBook sur cet appareil</div>
+    <p class="disclaimer">Version de démonstration : données enregistrées localement dans ce navigateur.</p>
   </div>
 </section>
 
-<!-- 2. APPLICATION -->
 <div id="app" class="hidden">
   <header class="topbar">
     <div class="brand">Chat<span>Book</span></div>
@@ -435,12 +173,10 @@ button { cursor: pointer; }
   </header>
 
   <main id="homeFeed" class="feed-stage"></main>
-
   <section id="discoverPage" class="page-panel hidden"></section>
   <section id="messagesPage" class="page-panel hidden"></section>
   <section id="profilePage" class="page-panel hidden"></section>
 
-  <!-- Modal Commentaires -->
   <div id="commentsSheet" class="sheet-backdrop hidden">
     <div class="sheet">
       <div class="sheet-head">
@@ -455,7 +191,6 @@ button { cursor: pointer; }
     </div>
   </div>
 
-  <!-- Modal Publier -->
   <div id="publishSheet" class="sheet-backdrop hidden">
     <div class="sheet">
       <div class="sheet-head">
@@ -464,6 +199,7 @@ button { cursor: pointer; }
       </div>
       <form id="publishForm">
         <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
+        <input id="publishVideo" type="file" accept="video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
         <button type="submit" class="primary">Publier</button>
       </form>
     </div>
@@ -472,9 +208,7 @@ button { cursor: pointer; }
   <nav class="bottom-nav" aria-label="Navigation principale">
     <button type="button" class="nav-item active" data-tab="home">🏠<small>Accueil</small></button>
     <button type="button" class="nav-item" data-tab="discover">🔍<small>Découvrir</small></button>
-    <button type="button" class="publish-btn" id="openPublishBtn" aria-label="Publier">
-      <span class="publish-pill">+</span>
-    </button>
+    <button type="button" class="publish-btn" id="openPublishBtn" aria-label="Publier"><span class="publish-pill">+</span></button>
     <button type="button" class="nav-item" data-tab="messages">▭<small>Messages</small></button>
     <button type="button" class="nav-item" data-tab="profile">👤<small>Profil</small></button>
   </nav>
@@ -483,6 +217,8 @@ button { cursor: pointer; }
 <script>
 const USER_KEY = 'chatbook_user_v2';
 const POSTS_KEY = 'chatbook_posts_v2';
+const MSGS_KEY = 'chatbook_msgs_v1';
+const sessionVideos = {};
 
 const FLOWER_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1400'%3E%3Cdefs%3E%3CradialGradient id='bg' cx='50%25' cy='46%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%235a732a'/%3E%3Cstop offset='65%25' stop-color='%23233312'/%3E%3Cstop offset='100%25' stop-color='%230c0e08'/%3E%3C/radialGradient%3E%3CradialGradient id='petal' cx='45%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a4d'/%3E%3Cstop offset='55%25' stop-color='%23e11d2a'/%3E%3Cstop offset='100%25' stop-color='%23780912'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='800' height='1400' fill='url(%23bg)'/%3E%3Cellipse cx='330' cy='690' rx='165' ry='250' transform='rotate(-22 330 690)' fill='url(%23petal)'/%3E%3Cellipse cx='490' cy='680' rx='165' ry='245' transform='rotate(24 490 680)' fill='url(%23petal)'/%3E%3Cellipse cx='410' cy='730' rx='175' ry='220' fill='url(%23petal)'/%3E%3Cpath d='M405 640 C395 540 370 490 350 470 M415 645 C430 545 460 500 485 480 M410 650 C412 560 415 510 418 475' stroke='%23ffd426' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")`;
 
@@ -496,17 +232,14 @@ const commentsList = document.getElementById('commentsList');
 
 let activePostId = null;
 let soundOn = false;
+let searchQuery = '';
 
 function esc(str) {
   const d = document.createElement('div');
   d.textContent = str;
   return d.innerHTML;
 }
-
-function getUser() {
-  try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; }
-}
-
+function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
 function getPosts() {
   try {
     const p = JSON.parse(localStorage.getItem(POSTS_KEY));
@@ -514,50 +247,30 @@ function getPosts() {
   } catch {}
   return [
     {
-      id: 'p1',
-      handle: '@chatbook_officiel',
-      initial: 'C',
+      id: 'p1', handle: '@chatbook_officiel', initial: 'C',
       caption: 'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments',
-      sound: 'Son original · ChatBook',
-      bg: FLOWER_BG,
-      likes: 1200,
-      liked: false,
-      followed: false,
-      saved: false,
-      comments: [
-        { author: 'Clara', text: 'Trop beau rendu !' },
-        { author: 'Yanis', text: 'Bienvenue sur ChatBook' }
-      ]
+      sound: 'Son original · ChatBook', bg: FLOWER_BG, likes: 1200, liked: false, followed: false,
+      comments: [{ author: 'Clara', text: 'Trop beau rendu !' }]
     },
     {
-      id: 'p2',
-      handle: '@studio_rouge',
-      initial: 'S',
+      id: 'p2', handle: '@studio_rouge', initial: 'S',
       caption: 'Nouvelle session créative en direct 🔥 #chatbook',
-      sound: 'Beat Nocturne · Studio',
-      bg: 'linear-gradient(160deg, #3b0d18 0%, #141414 55%, #050505 100%)',
-      likes: 842,
-      liked: false,
-      followed: false,
-      saved: false,
-      comments: []
+      sound: 'Beat Nocturne · Studio', bg: 'linear-gradient(160deg, #3b0d18 0%, #141414 55%, #050505 100%)',
+      likes: 842, liked: false, followed: false, comments: []
     }
   ];
 }
-
-function savePosts(posts) {
-  localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+function savePosts(posts) { localStorage.setItem(POSTS_KEY, JSON.stringify(posts)); }
+function getMessages() {
+  try {
+    const m = JSON.parse(localStorage.getItem(MSGS_KEY));
+    if (Array.isArray(m) && m.length) return m;
+  } catch {}
+  return [{ author: '@chatbook_officiel', text: 'Bienvenue sur ChatBook !' }];
 }
-
-function formatCount(n) {
-  if (n >= 1000) return (n / 1000).toFixed(1).replace('.', ',') + ' K';
-  return String(n);
-}
-
-function showNotice(msg) {
-  notice.textContent = msg;
-  notice.classList.add('show');
-}
+function saveMessages(m) { localStorage.setItem(MSGS_KEY, JSON.stringify(m)); }
+function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
+function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
 
 function enterApp() {
   notice.classList.remove('show');
@@ -568,85 +281,106 @@ function enterApp() {
 
 function renderFeed() {
   const posts = getPosts();
-  homeFeed.innerHTML = posts.map((p) => `
-    <article class="reel" data-id="${p.id}">
-      <div class="reel-bg" style="background-image:${p.bg}"></div>
-      <div class="reel-vignette"></div>
-
-      <div class="reel-actions">
-        <div class="avatar-wrap">
-          ${esc(p.initial)}
-          <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">
-            ${p.followed ? '✓' : '+'}
+  homeFeed.innerHTML = posts.map((p) => {
+    const blobUrl = sessionVideos[p.id];
+    const mediaHtml = blobUrl
+      ? `<video class="reel-bg" src="${esc(blobUrl)}" autoplay loop playsinline ${soundOn ? '' : 'muted'}></video>`
+      : `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
+    return `
+      <article class="reel" data-id="${p.id}">
+        ${mediaHtml}
+        <div class="reel-vignette"></div>
+        <div class="reel-actions">
+          <div class="avatar-wrap">
+            ${esc(p.initial)}
+            <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">${p.followed ? '✓' : '+'}</button>
+          </div>
+          <button type="button" class="action-btn" data-action="like">
+            <span class="action-icon">${p.liked ? '❤️' : '🤍'}</span><span>${formatCount(p.likes)}</span>
+          </button>
+          <button type="button" class="action-btn" data-action="comment">
+            <span class="action-icon">▭</span><span>${p.comments.length}</span>
+          </button>
+          <button type="button" class="action-btn" data-action="share">
+            <span class="action-icon">↪</span><span>Partager</span>
+          </button>
+          <button type="button" class="action-btn" data-action="sound">
+            <span class="action-icon">🎵</span><span>Son</span>
           </button>
         </div>
+        <div class="reel-meta">
+          <div class="handle">${esc(p.handle)}</div>
+          <p class="caption">${esc(p.caption)}</p>
+          <div class="sound">♪ ${esc(p.sound)}</div>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
 
-        <button type="button" class="action-btn" data-action="like">
-          <span class="action-icon">${p.liked ? '❤️' : '🤍'}</span>
-          <span>${formatCount(p.likes)}</span>
-        </button>
+function renderDiscover() {
+  const q = searchQuery.trim().toLowerCase();
+  const posts = getPosts().filter((p) => !q || p.handle.toLowerCase().includes(q) || p.caption.toLowerCase().includes(q));
+  document.getElementById('discoverPage').innerHTML = `
+    <h2>Découvrir</h2>
+    <input id="discoverSearch" class="field" type="search" placeholder="Rechercher un compte ou une légende..." value="${esc(searchQuery)}">
+    ${posts.length
+      ? posts.map((p) => `<div class="card"><strong>${esc(p.handle)}</strong><p>${esc(p.caption)}</p></div>`).join('')
+      : '<div class="card">Aucun résultat.</div>'}
+  `;
+  const input = document.getElementById('discoverSearch');
+  input.oninput = () => { searchQuery = input.value; renderDiscover(); };
+}
 
-        <button type="button" class="action-btn" data-action="comment">
-          <span class="action-icon">▭</span>
-          <span>${p.comments.length}</span>
-        </button>
-
-        <button type="button" class="action-btn" data-action="share">
-          <span class="action-icon">↪</span>
-          <span>Partager</span>
-        </button>
-
-        <button type="button" class="action-btn" data-action="sound">
-          <span class="action-icon">🎵</span>
-          <span>Son</span>
-        </button>
-      </div>
-
-      <div class="reel-meta">
-        <div class="handle">${esc(p.handle)}</div>
-        <p class="caption">${esc(p.caption)}</p>
-        <div class="sound">♪ ${esc(p.sound)}</div>
-      </div>
-    </article>
-  `).join('');
+function renderMessages() {
+  const msgs = getMessages();
+  document.getElementById('messagesPage').innerHTML = `
+    <h2>Messages</h2>
+    ${msgs.map((m) => `<div class="card"><strong>${esc(m.author)}</strong><p>${esc(m.text)}</p></div>`).join('')}
+    <form id="msgForm" class="comment-form">
+      <input id="msgInput" type="text" placeholder="Écrire un message..." required>
+      <button type="submit" class="primary" style="width:auto;padding:10px 16px;">Envoyer</button>
+    </form>
+  `;
+  document.getElementById('msgForm').onsubmit = (e) => {
+    e.preventDefault();
+    const input = document.getElementById('msgInput');
+    const text = input.value.trim();
+    if (!text) return;
+    const u = getUser();
+    msgs.push({ author: u ? `@${u.firstName.toLowerCase()}` : '@moi', text });
+    saveMessages(msgs);
+    renderMessages();
+  };
 }
 
 function switchTab(tab) {
-  document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tab);
-  });
-
+  document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
   homeFeed.classList.toggle('hidden', tab !== 'home');
   document.getElementById('discoverPage').classList.toggle('hidden', tab !== 'discover');
   document.getElementById('messagesPage').classList.toggle('hidden', tab !== 'messages');
   document.getElementById('profilePage').classList.toggle('hidden', tab !== 'profile');
 
   if (tab === 'home') renderFeed();
-  if (tab === 'discover') {
-    const posts = getPosts();
-    document.getElementById('discoverPage').innerHTML = `
-      <h2>Découvrir</h2>
-      ${posts.map((p) => `<div class="card"><strong>${esc(p.handle)}</strong><p>${esc(p.caption)}</p></div>`).join('')}
-    `;
-  }
-  if (tab === 'messages') {
-    document.getElementById('messagesPage').innerHTML = `
-      <h2>Messages</h2>
-      <div class="card"><strong>@chatbook_officiel</strong><p>Bienvenue sur ChatBook !</p></div>
-    `;
-  }
+  if (tab === 'discover') renderDiscover();
+  if (tab === 'messages') renderMessages();
   if (tab === 'profile') {
     const u = getUser() || { firstName: 'Invité', lastName: '', email: '' };
     document.getElementById('profilePage').innerHTML = `
       <div class="card">
         <h2>${esc(u.firstName)} ${esc(u.lastName)}</h2>
         <p style="color:#aaa">${esc(u.email)}</p>
-        <button type="button" class="secondary" id="logoutBtn">Déconnexion</button>
+        <div class="row-gap">
+          <button type="button" class="secondary" id="logoutBtn">Déconnexion</button>
+          <button type="button" class="secondary" id="resetDemoBtn">Réinitialiser démo</button>
+        </div>
       </div>
     `;
-    document.getElementById('logoutBtn').onclick = () => {
-      app.classList.add('hidden');
-      signupScreen.classList.remove('hidden');
+    document.getElementById('logoutBtn').onclick = () => { app.classList.add('hidden'); signupScreen.classList.remove('hidden'); };
+    document.getElementById('resetDemoBtn').onclick = () => {
+      localStorage.removeItem(POSTS_KEY);
+      localStorage.removeItem(MSGS_KEY);
+      switchTab('home');
     };
   }
 }
@@ -661,128 +395,93 @@ function openComments(postId) {
   commentsSheet.classList.remove('hidden');
 }
 
-// Inscription
 document.getElementById('signupForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const user = {
+  localStorage.setItem(USER_KEY, JSON.stringify({
     firstName: document.getElementById('firstName').value.trim(),
     lastName: document.getElementById('lastName').value.trim(),
     email: document.getElementById('email').value.trim()
-  };
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  }));
   enterApp();
 });
-
-// Compte existant
 document.getElementById('loginButton').addEventListener('click', () => {
-  if (!getUser()) {
-    showNotice("Aucun compte trouvé sur cet appareil. Inscris-toi d'abord.");
-    return;
-  }
+  if (!getUser()) return showNotice("Aucun compte trouvé sur cet appareil. Inscris-toi d'abord.");
   enterApp();
 });
-
-// Mot de passe
 document.getElementById('togglePassword').addEventListener('click', () => {
   const input = document.getElementById('password');
   input.type = input.type === 'password' ? 'text' : 'password';
 });
-
-// Son en haut
 document.getElementById('soundTopBtn').addEventListener('click', (e) => {
   soundOn = !soundOn;
   e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
+  document.querySelectorAll('#homeFeed video').forEach((v) => { v.muted = !soundOn; });
 });
-
 document.getElementById('searchTopBtn').addEventListener('click', () => switchTab('discover'));
 
-// Actions sur les vidéos
 homeFeed.addEventListener('click', (e) => {
-  const actionEl = e.target.closest('[data-action]');
-  if (!actionEl) return;
-  const reel = actionEl.closest('.reel');
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const reel = el.closest('.reel');
   const posts = getPosts();
   const post = posts.find((p) => p.id === reel.dataset.id);
   if (!post) return;
-
-  const action = actionEl.dataset.action;
-  if (action === 'like') {
-    post.liked = !post.liked;
-    post.likes += post.liked ? 1 : -1;
-    savePosts(posts);
-    renderFeed();
-  } else if (action === 'follow') {
-    post.followed = !post.followed;
-    savePosts(posts);
-    renderFeed();
-  } else if (action === 'comment') {
-    openComments(post.id);
-  } else if (action === 'share') {
-    navigator.clipboard?.writeText(location.href).catch(() => {});
-    alert('Lien copié !');
-  } else if (action === 'sound') {
-    alert(`Son : ${post.sound}`);
-  }
+  const action = el.dataset.action;
+  if (action === 'like') { post.liked = !post.liked; post.likes += post.liked ? 1 : -1; savePosts(posts); renderFeed(); }
+  else if (action === 'follow') { post.followed = !post.followed; savePosts(posts); renderFeed(); }
+  else if (action === 'comment') { openComments(post.id); }
+  else if (action === 'share') { navigator.clipboard?.writeText(location.href).catch(() => {}); alert('Lien copié !'); }
+  else if (action === 'sound') { alert(`Son : ${post.sound}`); }
 });
 
-// Commentaires
 document.getElementById('closeComments').onclick = () => commentsSheet.classList.add('hidden');
 document.getElementById('commentForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const input = document.getElementById('commentInput');
   const text = input.value.trim();
   if (!text || !activePostId) return;
-
   const posts = getPosts();
   const post = posts.find((p) => p.id === activePostId);
-  const user = getUser();
-  post.comments.push({
-    author: user ? user.firstName : 'Utilisateur',
-    text
-  });
+  const u = getUser();
+  post.comments.push({ author: u ? u.firstName : 'Utilisateur', text });
   savePosts(posts);
   input.value = '';
   openComments(activePostId);
   renderFeed();
 });
 
-// Publier
 document.getElementById('openPublishBtn').onclick = () => publishSheet.classList.remove('hidden');
 document.getElementById('closePublish').onclick = () => publishSheet.classList.add('hidden');
 document.getElementById('publishForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const textarea = document.getElementById('publishText');
+  const fileInput = document.getElementById('publishVideo');
   const text = textarea.value.trim();
   if (!text) return;
 
-  const user = getUser() || { firstName: 'Moi', lastName: '' };
-  const handle = '@' + `${user.firstName}_${user.lastName}`.toLowerCase().replace(/[^a-z0-9_]/g, '');
+  const u = getUser() || { firstName: 'Moi', lastName: '' };
+  const id = 'p-' + Date.now();
+  const file = fileInput.files && fileInput.files[0];
+  if (file) sessionVideos[id] = URL.createObjectURL(file);
+
   const posts = getPosts();
-
   posts.unshift({
-    id: 'p-' + Date.now(),
-    handle: handle || '@utilisateur',
-    initial: (user.firstName || 'U').slice(0, 1).toUpperCase(),
+    id,
+    handle: '@' + `${u.firstName}_${u.lastName}`.toLowerCase().replace(/[^a-z0-9_]/g, '') || '@utilisateur',
+    initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
     caption: text,
-    sound: 'Son original · ChatBook',
+    sound: file ? file.name : 'Son original · ChatBook',
     bg: FLOWER_BG,
-    likes: 0,
-    liked: false,
-    followed: false,
-    saved: false,
-    comments: []
+    likes: 0, liked: false, followed: false, comments: []
   });
-
   savePosts(posts);
   textarea.value = '';
+  fileInput.value = '';
   publishSheet.classList.add('hidden');
   switchTab('home');
 });
 
-// Onglets du bas
-document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-});
+document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 </script>
 </body>
 </html>
