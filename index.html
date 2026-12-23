@@ -233,6 +233,7 @@ const commentsList = document.getElementById('commentsList');
 let activePostId = null;
 let soundOn = false;
 let searchQuery = '';
+let videoObserver = null;
 
 function esc(str) {
   const d = document.createElement('div');
@@ -279,12 +280,35 @@ function enterApp() {
   switchTab('home');
 }
 
+function setupVideoObserver() {
+  if (videoObserver) videoObserver.disconnect();
+  const videos = homeFeed.querySelectorAll('video.reel-bg');
+  if (!videos.length) return;
+
+  videoObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        const video = entry.target;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          video.muted = !soundOn;
+          video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      });
+    },
+    { root: homeFeed, threshold: [0.6] }
+  );
+
+  videos.forEach((v) => videoObserver.observe(v));
+}
+
 function renderFeed() {
   const posts = getPosts();
   homeFeed.innerHTML = posts.map((p) => {
     const blobUrl = sessionVideos[p.id];
     const mediaHtml = blobUrl
-      ? `<video class="reel-bg" src="${esc(blobUrl)}" autoplay loop playsinline ${soundOn ? '' : 'muted'}></video>`
+      ? `<video class="reel-bg" src="${esc(blobUrl)}" loop playsinline ${soundOn ? '' : 'muted'}></video>`
       : `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
     return `
       <article class="reel" data-id="${p.id}">
@@ -316,6 +340,7 @@ function renderFeed() {
       </article>
     `;
   }).join('');
+  setupVideoObserver();
 }
 
 function renderDiscover() {
@@ -361,7 +386,12 @@ function switchTab(tab) {
   document.getElementById('messagesPage').classList.toggle('hidden', tab !== 'messages');
   document.getElementById('profilePage').classList.toggle('hidden', tab !== 'profile');
 
-  if (tab === 'home') renderFeed();
+  if (tab === 'home') {
+    renderFeed();
+  } else if (videoObserver) {
+    videoObserver.disconnect();
+    homeFeed.querySelectorAll('video.reel-bg').forEach((v) => v.pause());
+  }
   if (tab === 'discover') renderDiscover();
   if (tab === 'messages') renderMessages();
   if (tab === 'profile') {
@@ -420,6 +450,17 @@ document.getElementById('soundTopBtn').addEventListener('click', (e) => {
 document.getElementById('searchTopBtn').addEventListener('click', () => switchTab('discover'));
 
 homeFeed.addEventListener('click', (e) => {
+  const clickedVideo = e.target.closest('video.reel-bg');
+  if (clickedVideo && !e.target.closest('[data-action]')) {
+    if (clickedVideo.paused) {
+      clickedVideo.muted = !soundOn;
+      clickedVideo.play().catch(() => {});
+    } else {
+      clickedVideo.pause();
+    }
+    return;
+  }
+
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const reel = el.closest('.reel');
