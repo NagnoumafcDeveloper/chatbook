@@ -182,7 +182,24 @@ button { cursor: pointer; }
 
 .panel, .composer { padding: 15px; margin-bottom: 16px; }
 
-.composer h3 { margin-top: 0; }
+.composer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.composer-header h3 { margin: 0; }
+
+.close-composer {
+  background: #292929;
+  color: #fff;
+  border: 1px solid #444;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
 
 textarea {
   width: 100%;
@@ -208,69 +225,6 @@ textarea {
   color: #ddd;
   font-size: 12px;
 }
-
-.post { overflow: hidden; margin-bottom: 16px; }
-
-.post-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 15px;
-}
-
-.avatar {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: var(--red);
-  border-radius: 50%;
-  font-weight: bold;
-}
-
-.post-author { font-weight: bold; }
-.post-date { color: var(--muted); font-size: 12px; margin-top: 4px; }
-
-.post-text {
-  padding: 0 15px 15px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
-}
-
-.post-media {
-  width: 100%;
-  max-height: 540px;
-  display: block;
-  object-fit: contain;
-  background: #050505;
-}
-
-.post-stats {
-  padding: 12px 15px;
-  color: var(--muted);
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-}
-
-.post-actions {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-  padding: 8px;
-}
-
-.post-actions button {
-  background: transparent;
-  color: #ddd;
-  border: 0;
-  border-radius: 7px;
-  padding: 11px 2px;
-}
-
-.post-actions button:hover { background: #333; }
-.post-actions button.liked { color: #ff5965; }
 
 .comments {
   border-top: 1px solid var(--border);
@@ -306,7 +260,6 @@ textarea {
 .comment-form button { flex-shrink: 0; }
 
 .panel h3 { margin-top: 0; }
-
 .muted { color: var(--muted); }
 
 .empty {
@@ -333,13 +286,6 @@ footer {
   .right-sidebar { display: none; }
 }
 
-@media (max-width: 650px) {
-  .layout { display: block; padding: 0; margin: 12px auto; }
-  .left-sidebar { display: none; }
-  .post, .composer { border-radius: 0; }
-  .post-actions button { font-size: 12px; }
-}
-
 /* Interface verticale inspirée du format Reels / TikTok */
 .reel { position:relative; overflow:hidden; background:#050505; border-radius:18px; margin-bottom:18px; }
 .reel-media { position:relative; min-height: min(82vh, 760px); height: min(82vh, 760px); background:#151515; overflow:hidden; }
@@ -359,6 +305,7 @@ footer {
 .demo-message { position:absolute; inset:0; display:grid; place-items:center; padding:25px; text-align:center; font-size:24px; font-weight:bold; text-shadow:0 3px 8px #000; }
 .reel-comments { background:#151515; }
 .mobile-nav { display:none; }
+
 @media (max-width:650px) {
   body { background:#000; }
   .layout { display:block; margin:0; padding:0; max-width:none; }
@@ -376,9 +323,8 @@ footer {
   #feedList { padding-bottom:68px; }
   .reel-comments { padding-bottom:85px; }
   footer,.right-sidebar,.left-sidebar { display:none; }
-  #composer { border-radius:0; }
+  #composer { border-radius:0; margin-bottom:0; }
 }
-
 </style>
 </head>
 
@@ -434,570 +380,8 @@ footer {
 
 <div id="app" class="hidden">
 
-
   <div class="layout">
 
     <aside class="sidebar left-sidebar">
       <button class="nav-button active" data-page="home">🏠 Fil d'actualité</button>
       <button class="nav-button" data-page="videos">🎬 Vidéos</button>
-      <button class="nav-button" data-page="favorites">⭐ Mes favoris</button>
-      <button class="nav-button" data-page="profile">👤 Mon profil</button>
-      <button class="nav-button" id="searchButton">🔎 Rechercher</button>
-    </aside>
-
-    <main class="feed">
-
-      <section id="profilePanel" class="panel hidden">
-        <h2>👤 Mon profil</h2>
-        <p id="profileName" class="profile-name"></p>
-        <p id="profileEmail" class="muted"></p>
-        <p>Bienvenue dans ton espace personnel ChatBook.</p>
-      </section>
-
-      <section id="searchPanel" class="panel hidden">
-        <h3>🔎 Rechercher</h3>
-        <input id="searchInput" class="field"
-               placeholder="Chercher une publication ou un auteur...">
-      </section>
-
-      <section id="composer" class="composer">
-        <h3>Quoi de neuf ?</h3>
-        <textarea id="postText"
-                  placeholder="Partage quelque chose avec le monde..."></textarea>
-
-        <div class="composer-actions">
-          <input id="mediaInput" type="file" accept="image/*,video/*">
-          <button id="publishButton" class="primary">Publier</button>
-        </div>
-
-        <p class="disclaimer">
-          Taille maximale d'une photo ou vidéo : 3 Mo dans cette démonstration.
-        </p>
-      </section>
-
-      <section id="feedList"></section>
-
-      <section id="emptyState" class="panel empty hidden">
-        Aucune publication à afficher.
-      </section>
-
-    </main>
-
-    <aside class="right-sidebar">
-      <section class="panel">
-        <h3>🔥 Bienvenue sur ChatBook</h3>
-        <p class="muted">Partage, découvre et interagis avec les publications.</p>
-      </section>
-
-      <section class="panel">
-        <h3>⭐ Mes favoris</h3>
-        <p id="sidebarFavorites" class="muted">Aucun favori enregistré.</p>
-      </section>
-    </aside>
-
-  </div>
-
-  <nav class="mobile-nav">
-    <button data-page="home" class="mobile-nav-item active"><span>⌂</span><small>Accueil</small></button>
-    <button data-page="videos" class="mobile-nav-item"><span>⌕</span><small>Découvrir</small></button>
-    <button id="mobilePublish" class="mobile-publish"><span>＋</span><small>Publier</small></button>
-    <button id="mobileMessages" class="mobile-nav-item"><span>▢</span><small>Messages</small></button>
-    <button data-page="profile" class="mobile-nav-item"><span>♙</span><small>Profil</small></button>
-  </nav>
-  <footer>ChatBook · Réseau social en démonstration</footer>
-</div>
-
-<script>
-(() => {
-  "use strict";
-
-  const $ = id => document.getElementById(id);
-
-  const KEYS = {
-    user: "chatbook_user_v3",
-    posts: "chatbook_posts_v3",
-    favorites: "chatbook_favorites_v3"
-  };
-
-  let currentUser = null;
-  let posts = [];
-  let favorites = [];
-  let activePage = "home";
-  let searchTerm = "";
-
-  function readStorage(key, fallback) {
-    try {
-      const value = localStorage.getItem(key);
-      return value === null ? fallback : JSON.parse(value);
-    } catch (error) {
-      return fallback;
-    }
-  }
-
-  function writeStorage(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (error) {
-      showNotice("Impossible d'enregistrer les données dans ce navigateur.");
-      return false;
-    }
-  }
-
-  function showNotice(message) {
-    $("notice").textContent = message;
-    $("notice").classList.add("show");
-  }
-
-  function hideNotice() {
-    $("notice").textContent = "";
-    $("notice").classList.remove("show");
-  }
-
-  function makeId() {
-    return Date.now().toString(36) +
-      Math.random().toString(36).slice(2, 8);
-  }
-
-  function showSignup() {
-    $("app").classList.add("hidden");
-    $("signupScreen").classList.remove("hidden");
-    $("password").value = "";
-    hideNotice();
-  }
-
-  function showApp() {
-    $("signupScreen").classList.add("hidden");
-    $("app").classList.remove("hidden");
-
-    $("profileName").textContent =
-      currentUser.firstName + " " + currentUser.lastName;
-
-    $("profileEmail").textContent = currentUser.email;
-
-    renderPosts();
-  }
-
-  function signIn(event) {
-    event.preventDefault();
-    hideNotice();
-
-    const firstName = $("firstName").value.trim();
-    const lastName = $("lastName").value.trim();
-    const email = $("email").value.trim();
-    const password = $("password").value;
-
-    if (!firstName || !lastName || !email || !password) {
-      showNotice("Remplis tous les champs pour continuer.");
-      return;
-    }
-
-    if (!$("email").checkValidity()) {
-      showNotice("Entre une adresse e-mail valide.");
-      return;
-    }
-
-    if (password.length < 6) {
-      showNotice("Le mot de passe doit contenir au moins 6 caractères.");
-      return;
-    }
-
-    // Compte de démonstration uniquement : aucun mot de passe n'est sauvegardé.
-    currentUser = { firstName, lastName, email };
-
-    if (!writeStorage(KEYS.user, currentUser)) {
-      currentUser = null;
-      return;
-    }
-
-    posts = readStorage(KEYS.posts, []);
-    favorites = readStorage(KEYS.favorites, []);
-
-    if (!Array.isArray(posts)) posts = [];
-    if (!Array.isArray(favorites)) favorites = [];
-
-    if (posts.length === 0) {
-      posts.push(createWelcomePost());
-      writeStorage(KEYS.posts, posts);
-    }
-
-    activePage = "home";
-    showApp();
-  }
-
-  function login() {
-    hideNotice();
-
-    const savedUser = readStorage(KEYS.user, null);
-
-    if (!savedUser || !savedUser.firstName || !savedUser.email) {
-      showNotice(
-        "Aucun compte enregistré sur cet appareil. " +
-        "Remplis le formulaire pour continuer."
-      );
-      return;
-    }
-
-    currentUser = savedUser;
-    posts = readStorage(KEYS.posts, []);
-    favorites = readStorage(KEYS.favorites, []);
-
-    if (!Array.isArray(posts)) posts = [];
-    if (!Array.isArray(favorites)) favorites = [];
-
-    activePage = "home";
-    showApp();
-  }
-
-  function logout() {
-    currentUser = null;
-    showSignup();
-  }
-
-  function createWelcomePost() {
-    return {
-      id: makeId(),
-      author: "ChatBook",
-      text: "Bienvenue sur ChatBook ! 🖤❤️ Publie ton premier message ici.",
-      media: "",
-      mediaType: "",
-      likes: [],
-      comments: [],
-      createdAt: new Date().toISOString()
-    };
-  }
-
-  function savePosts() {
-    return writeStorage(KEYS.posts, posts);
-  }
-
-  function updateNavigation() {
-    document.querySelectorAll("[data-page]").forEach(button => {
-      button.classList.toggle("active", button.dataset.page === activePage);
-    });
-  }
-
-  function renderPosts() {
-    const list = $("feedList");
-    list.replaceChildren();
-
-    $("profilePanel").classList.toggle("hidden", activePage !== "profile");
-    $("searchPanel").classList.toggle("hidden", activePage !== "search");
-
-    $("composer").classList.toggle(
-      "hidden",
-      activePage === "profile" || activePage === "favorites"
-    );
-
-    let visible = posts.filter(post => {
-      if (activePage === "favorites" && !favorites.includes(post.id)) {
-        return false;
-      }
-
-      if (activePage === "videos" && post.mediaType !== "video") {
-        return false;
-      }
-
-      if (activePage === "search" && searchTerm) {
-        const value = (post.author + " " + post.text).toLowerCase();
-
-        if (!value.includes(searchTerm.toLowerCase())) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    $("emptyState").classList.toggle("hidden", visible.length > 0);
-
-    if (activePage === "favorites") {
-      $("emptyState").textContent = "Tu n'as pas encore de favoris.";
-    } else if (activePage === "videos") {
-      $("emptyState").textContent = "Aucune vidéo publiée pour le moment.";
-    } else {
-      $("emptyState").textContent = "Aucune publication à afficher.";
-    }
-
-    visible.forEach(post => list.appendChild(createPostElement(post)));
-
-    $("sidebarFavorites").textContent = favorites.length
-      ? favorites.length + " publication(s) enregistrée(s)."
-      : "Aucun favori enregistré.";
-  }
-
-  function createPostElement(post) {
-    const article = document.createElement("article");
-    article.className = "reel";
-
-    const mediaStage = document.createElement("div");
-    mediaStage.className = "reel-media";
-
-    if (post.media) {
-      const media = document.createElement(post.mediaType === "video" ? "video" : "img");
-      media.className = "reel-background";
-      media.src = post.media;
-      if (post.mediaType === "video") {
-        media.autoplay = true;
-        media.loop = true;
-        media.muted = true;
-        media.playsInline = true;
-        media.controls = false;
-        media.addEventListener("click", () => {
-          media.muted = !media.muted;
-        });
-      } else {
-        media.alt = "Publication ChatBook";
-      }
-      mediaStage.appendChild(media);
-    } else {
-      mediaStage.classList.add("flower-demo");
-      const demoText = document.createElement("div");
-      demoText.className = "demo-message";
-      demoText.textContent = post.text || "Bienvenue sur ChatBook 🌍";
-      mediaStage.appendChild(demoText);
-    }
-
-    const shade = document.createElement("div");
-    shade.className = "reel-shade";
-    mediaStage.appendChild(shade);
-
-    const rightRail = document.createElement("div");
-    rightRail.className = "reel-actions";
-    const avatar = document.createElement("div");
-    avatar.className = "reel-avatar";
-    avatar.textContent = String(post.author || "C").slice(0,1).toUpperCase();
-    const follow = document.createElement("span");
-    follow.className = "follow-dot";
-    follow.textContent = "+";
-    avatar.appendChild(follow);
-
-    const likes = Array.isArray(post.likes) ? post.likes : [];
-    const liked = currentUser && likes.includes(currentUser.email);
-    const like = document.createElement("button");
-    like.className = "reel-action";
-    like.innerHTML = `<span class="action-symbol">${liked ? "❤️" : "🤍"}</span><small>${likes.length > 0 ? likes.length.toLocaleString("fr-FR") : "J'aime"}</small>`;
-    like.addEventListener("click", () => {
-      post.likes = liked ? likes.filter(email => email !== currentUser.email) : [...likes, currentUser.email];
-      savePosts();
-      renderPosts();
-    });
-
-    const comments = Array.isArray(post.comments) ? post.comments : [];
-    const comment = document.createElement("button");
-    comment.className = "reel-action";
-    comment.innerHTML = `<span class="action-symbol">▢</span><small>${comments.length || "Commenter"}</small>`;
-    comment.addEventListener("click", () => {
-      const form = article.querySelector(".comment-form");
-      if (form) form.querySelector("input").focus();
-    });
-
-    const share = document.createElement("button");
-    share.className = "reel-action";
-    share.innerHTML = `<span class="action-symbol">➦</span><small>Partager</small>`;
-    share.addEventListener("click", async () => {
-      try {
-        if (navigator.share) await navigator.share({ title: "ChatBook", text: post.text || "Découvre cette publication sur ChatBook" });
-        else alert("Partage bientôt disponible sur ChatBook");
-      } catch (e) {}
-    });
-
-    const sound = document.createElement("div");
-    sound.className = "reel-action sound-action";
-    sound.innerHTML = `<span class="action-symbol">♫</span><small>Son</small>`;
-    rightRail.append(avatar, like, comment, share, sound);
-    mediaStage.appendChild(rightRail);
-
-    const details = document.createElement("div");
-    details.className = "reel-details";
-    const author = document.createElement("strong");
-    author.textContent = "@" + (post.author || "chatbook_officiel");
-    const caption = document.createElement("p");
-    caption.textContent = post.text || "Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments";
-    const original = document.createElement("small");
-    original.textContent = "♫ Son original · ChatBook";
-    details.append(author, caption, original);
-    mediaStage.appendChild(details);
-
-    const commentsBox = document.createElement("section");
-    commentsBox.className = "comments reel-comments";
-    const title = document.createElement("h4");
-    title.textContent = "Commentaires";
-    commentsBox.appendChild(title);
-    comments.forEach(item => {
-      const row = document.createElement("div");
-      row.className = "comment";
-      const name = document.createElement("strong");
-      name.textContent = "@" + item.author + " : ";
-      row.append(name, document.createTextNode(item.text));
-      commentsBox.appendChild(row);
-    });
-    const form = document.createElement("form");
-    form.className = "comment-form";
-    const input = document.createElement("input");
-    input.type = "text";
-    input.placeholder = "Écrire un commentaire...";
-    input.maxLength = 500;
-    input.required = true;
-    const submit = document.createElement("button");
-    submit.className = "primary";
-    submit.textContent = "Envoyer";
-    form.append(input, submit);
-    form.addEventListener("submit", event => {
-      event.preventDefault();
-      const value = input.value.trim();
-      if (!value || !currentUser) return;
-      post.comments = [...(post.comments || []), { author: currentUser.firstName, text: value, createdAt: new Date().toISOString() }];
-      savePosts();
-      renderPosts();
-    });
-    commentsBox.appendChild(form);
-    article.append(mediaStage, commentsBox);
-    return article;
-  }
-
-  async function publishPost() {
-    if (!currentUser) return;
-
-    const text = $("postText").value.trim();
-    const file = $("mediaInput").files[0];
-
-    if (!text && !file) {
-      alert("Écris un message ou choisis une photo/vidéo.");
-      return;
-    }
-
-    if (file && file.size > 3 * 1024 * 1024) {
-      alert("Choisis un fichier de 3 Mo maximum.");
-      return;
-    }
-
-    let media = "";
-    let mediaType = "";
-
-    if (file) {
-      mediaType = file.type.startsWith("video/") ? "video" : "image";
-
-      try {
-        media = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(new Error("Lecture impossible"));
-
-          reader.readAsDataURL(file);
-        });
-      } catch (error) {
-        alert("Impossible de lire ce fichier.");
-        return;
-      }
-    }
-
-    const post = {
-      id: makeId(),
-      author: currentUser.firstName,
-      text,
-      media,
-      mediaType,
-      likes: [],
-      comments: [],
-      createdAt: new Date().toISOString()
-    };
-
-    posts.unshift(post);
-
-    if (!savePosts()) {
-      posts.shift();
-      return;
-    }
-
-    $("postText").value = "";
-    $("mediaInput").value = "";
-
-    activePage = "home";
-    updateNavigation();
-    renderPosts();
-  }
-
-  // Petit œil : affiche et masque le mot de passe.
-  $("togglePassword").addEventListener("click", () => {
-    const password = $("password");
-    const button = $("togglePassword");
-    const show = password.type === "password";
-
-    password.type = show ? "text" : "password";
-    button.textContent = show ? "🙈" : "👁️";
-
-    button.setAttribute(
-      "aria-label",
-      show ? "Masquer le mot de passe" : "Afficher le mot de passe"
-    );
-
-    button.setAttribute("aria-pressed", String(show));
-  });
-
-  $("signupForm").addEventListener("submit", signIn);
-  $("loginButton").addEventListener("click", login);
-
-  $("loginButton").addEventListener("keydown", event => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      login();
-    }
-  });
-
-  $("publishButton").addEventListener("click", publishPost);
-  $("mobilePublish").addEventListener("click", () => {
-    $("composer").classList.remove("hidden");
-    $("composer").scrollIntoView({ behavior: "smooth", block: "start" });
-    $("postText").focus();
-  });
-
-  document.querySelectorAll("[data-page]").forEach(button => {
-    button.addEventListener("click", () => goToPage(button.dataset.page));
-  });
-
-  $("searchButton").addEventListener("click", () => {
-    goToPage("search");
-    $("searchInput").focus();
-  });
-
-  $("searchInput").addEventListener("input", event => {
-    searchTerm = event.target.value.trim();
-    renderPosts();
-  });
-
-  function goToPage(page) {
-    activePage = page;
-    searchTerm = "";
-    $("searchInput").value = "";
-    updateNavigation();
-    renderPosts();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  // Démarrage de l'application.
-  posts = readStorage(KEYS.posts, []);
-  favorites = readStorage(KEYS.favorites, []);
-
-  if (!Array.isArray(posts)) posts = [];
-  if (!Array.isArray(favorites)) favorites = [];
-
-  if (posts.length === 0) {
-    posts.push(createWelcomePost());
-    writeStorage(KEYS.posts, posts);
-  }
-
-  const savedUser = readStorage(KEYS.user, null);
-
-  if (savedUser && savedUser.firstName && savedUser.email) {
-    currentUser = savedUser;
-    showApp();
-  } else {
-    showSignup();
-  }
-})();
-</script>
-
-</body>
-</html>
