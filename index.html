@@ -64,11 +64,6 @@ button { cursor: pointer; }
 }
 .brand { font-size: 24px; font-weight: 800; pointer-events: auto; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
 .brand span { color: var(--red); }
-.topbar-actions { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
-.icon-btn {
-  width: 36px; height: 36px; border-radius: 50%; border: 0;
-  background: rgba(0,0,0,.35); color: #fff; font-size: 17px; display: grid; place-items: center;
-}
 
 .feed-stage {
   height: calc(100dvh - 66px); overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
@@ -128,6 +123,12 @@ button { cursor: pointer; }
   border-radius: 20px; padding: 10px 14px;
 }
 
+.toast {
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+  z-index: 50; background: rgba(25,25,25,.95); color: #fff; border: 1px solid #3d3d3d;
+  padding: 10px 16px; border-radius: 999px; font-size: 13px; pointer-events: none;
+}
+
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
@@ -169,10 +170,6 @@ button { cursor: pointer; }
 <div id="app" class="hidden">
   <header class="topbar">
     <div class="brand">Chat<span>Book</span></div>
-    <div class="topbar-actions">
-      <button type="button" class="icon-btn" id="searchTopBtn" aria-label="Rechercher">🔍</button>
-      <button type="button" class="icon-btn" id="soundTopBtn" aria-label="Son">🔇</button>
-    </div>
   </header>
 
   <main id="homeFeed" class="feed-stage"></main>
@@ -208,6 +205,8 @@ button { cursor: pointer; }
     </div>
   </div>
 
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
   <nav class="bottom-nav" aria-label="Navigation principale">
     <button type="button" class="nav-item active" data-tab="home">🏠<small>Accueil</small></button>
     <button type="button" class="nav-item" data-tab="discover">🔍<small>Découvrir</small></button>
@@ -234,11 +233,20 @@ const homeFeed = document.getElementById('homeFeed');
 const commentsSheet = document.getElementById('commentsSheet');
 const publishSheet = document.getElementById('publishSheet');
 const commentsList = document.getElementById('commentsList');
+const toastEl = document.getElementById('toast');
 
 let activePostId = null;
 let soundOn = false;
 let searchQuery = '';
 let videoObserver = null;
+let toastTimer = null;
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2000);
+}
 
 function esc(str) {
   const d = document.createElement('div');
@@ -498,6 +506,30 @@ function openComments(postId) {
   commentsSheet.classList.remove('hidden');
 }
 
+async function sharePost(post) {
+  const shareUrl = `${location.origin}${location.pathname}#post=${encodeURIComponent(post.id)}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'ChatBook', text: post.caption, url: shareUrl });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showToast('Lien copié !');
+  } catch {
+    const tmp = document.createElement('input');
+    tmp.value = shareUrl;
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    tmp.remove();
+    showToast('Lien copié !');
+  }
+}
+
 document.getElementById('signupForm').addEventListener('submit', (e) => {
   e.preventDefault();
   localStorage.setItem(USER_KEY, JSON.stringify({
@@ -515,14 +547,8 @@ document.getElementById('togglePassword').addEventListener('click', () => {
   const input = document.getElementById('password');
   input.type = input.type === 'password' ? 'text' : 'password';
 });
-document.getElementById('soundTopBtn').addEventListener('click', (e) => {
-  soundOn = !soundOn;
-  e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
-  document.querySelectorAll('#homeFeed video').forEach((v) => { v.muted = !soundOn; });
-});
-document.getElementById('searchTopBtn').addEventListener('click', () => switchTab('discover'));
 
-homeFeed.addEventListener('click', (e) => {
+homeFeed.addEventListener('click', async (e) => {
   const reel = e.target.closest('.reel');
   if (!reel) return;
 
@@ -537,11 +563,32 @@ homeFeed.addEventListener('click', (e) => {
   const post = posts.find((p) => p.id === reel.dataset.id);
   if (!post) return;
   const action = el.dataset.action;
-  if (action === 'like') { post.liked = !post.liked; post.likes += post.liked ? 1 : -1; savePosts(posts); renderFeed(); }
-  else if (action === 'follow') { post.followed = !post.followed; savePosts(posts); renderFeed(); }
-  else if (action === 'comment') { openComments(post.id); }
-  else if (action === 'share') { navigator.clipboard?.writeText(location.href).catch(() => {}); alert('Lien copié !'); }
-  else if (action === 'sound') { alert(`Son : ${post.sound}`); }
+
+  if (action === 'like') {
+    post.liked = !post.liked;
+    post.likes += post.liked ? 1 : -1;
+    savePosts(posts);
+    el.querySelector('.action-icon').textContent = post.liked ? '❤️' : '🤍';
+    el.querySelector('span:last-child').textContent = formatCount(post.likes);
+  } else if (action === 'follow') {
+    post.followed = !post.followed;
+    savePosts(posts);
+    el.classList.toggle('followed', post.followed);
+    el.textContent = post.followed ? '✓' : '+';
+  } else if (action === 'comment') {
+    openComments(post.id);
+  } else if (action === 'share') {
+    await sharePost(post);
+  } else if (action === 'sound') {
+    const video = reel.querySelector('video.reel-bg');
+    if (video) {
+      soundOn = !soundOn;
+      homeFeed.querySelectorAll('video.reel-bg').forEach((v) => { v.muted = !soundOn; });
+      showToast(soundOn ? 'Son activé' : 'Son coupé');
+    } else {
+      showToast(`Son : ${post.sound}`);
+    }
+  }
 });
 
 document.getElementById('closeComments').onclick = () => commentsSheet.classList.add('hidden');
@@ -557,7 +604,9 @@ document.getElementById('commentForm').addEventListener('submit', (e) => {
   savePosts(posts);
   input.value = '';
   openComments(activePostId);
-  renderFeed();
+  const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(activePostId)}"]`);
+  const countEl = reel?.querySelector('[data-action="comment"] span:last-child');
+  if (countEl) countEl.textContent = String(post.comments.length);
 });
 
 document.getElementById('openPublishBtn').onclick = () => publishSheet.classList.remove('hidden');
