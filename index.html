@@ -158,7 +158,7 @@ button { cursor: pointer; }
 .sidebar {
   padding: 10px;
   position: sticky;
-  top: 78px;
+  top: 22px;
 }
 
 .nav-button {
@@ -220,12 +220,6 @@ textarea {
   gap: 10px;
 }
 
-.composer-actions input {
-  max-width: 100%;
-  color: #ddd;
-  font-size: 12px;
-}
-
 .comments {
   border-top: 1px solid var(--border);
   padding: 14px;
@@ -274,6 +268,25 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.post-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.post-body {
+  line-height: 1.55;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.post-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 footer {
   padding: 25px 10px;
   text-align: center;
@@ -289,7 +302,6 @@ footer {
 /* Interface verticale inspirée du format Reels / TikTok */
 .reel { position:relative; overflow:hidden; background:#050505; border-radius:18px; margin-bottom:18px; }
 .reel-media { position:relative; min-height: min(82vh, 760px); height: min(82vh, 760px); background:#151515; overflow:hidden; }
-.reel-background { width:100%; height:100%; position:absolute; inset:0; object-fit:cover; background:#050505; }
 .reel-shade { position:absolute; inset:0; pointer-events:none; background:linear-gradient(180deg,rgba(0,0,0,.55),transparent 22%,transparent 55%,rgba(0,0,0,.72)); }
 .reel-actions { position:absolute; right:12px; bottom:115px; display:flex; flex-direction:column; align-items:center; gap:16px; z-index:2; }
 .reel-avatar { position:relative; width:43px; height:43px; display:grid; place-items:center; border:2px solid #fff; border-radius:50%; background:var(--red); font-weight:bold; }
@@ -331,7 +343,6 @@ footer {
 <body>
 
 <!-- INSCRIPTION ET CONNEXION -->
-
 <section id="signupScreen">
   <div class="signup-box">
     <h1>ChatBook</h1>
@@ -377,7 +388,6 @@ footer {
 </section>
 
 <!-- APPLICATION -->
-
 <div id="app" class="hidden">
 
   <div class="layout">
@@ -385,3 +395,351 @@ footer {
     <aside class="sidebar left-sidebar">
       <button class="nav-button active" data-page="home">🏠 Fil d'actualité</button>
       <button class="nav-button" data-page="videos">🎬 Vidéos</button>
+      <button class="nav-button" id="openComposerSidebar">✍️ Publier</button>
+      <button class="nav-button" id="logoutButton">🚪 Déconnexion</button>
+    </aside>
+
+    <main class="feed">
+      <section id="composer" class="composer hidden">
+        <div class="composer-header">
+          <h3>Nouvelle publication</h3>
+          <button type="button" class="close-composer" id="closeComposer" aria-label="Fermer">✕</button>
+        </div>
+        <form id="postForm">
+          <textarea id="postText" placeholder="Quoi de neuf ?" required></textarea>
+          <div class="composer-actions">
+            <button type="submit" class="primary">Publier</button>
+          </div>
+        </form>
+      </section>
+
+      <div id="feedList"></div>
+    </main>
+
+    <aside class="sidebar right-sidebar">
+      <div class="panel">
+        <h3>Profil</h3>
+        <div id="profileName" class="profile-name"></div>
+        <div id="profileEmail" class="muted"></div>
+      </div>
+    </aside>
+
+  </div>
+
+  <nav class="mobile-nav" aria-label="Navigation mobile">
+    <button type="button" class="mobile-nav-item active" data-page="home">
+      🏠<small>Accueil</small>
+    </button>
+    <button type="button" class="mobile-publish" id="openComposerMobile">
+      <span>+</span><small>Publier</small>
+    </button>
+    <button type="button" class="mobile-nav-item" data-page="videos">
+      🎬<small>Vidéos</small>
+    </button>
+  </nav>
+
+  <footer>ChatBook Démo — Données locales uniquement</footer>
+</div>
+
+<script>
+const USER_KEY = 'chatbook_demo_user';
+const POSTS_KEY = 'chatbook_demo_posts';
+
+const signupScreen = document.getElementById('signupScreen');
+const app = document.getElementById('app');
+const signupForm = document.getElementById('signupForm');
+const loginButton = document.getElementById('loginButton');
+const notice = document.getElementById('notice');
+const togglePassword = document.getElementById('togglePassword');
+const passwordInput = document.getElementById('password');
+const logoutButton = document.getElementById('logoutButton');
+
+const composer = document.getElementById('composer');
+const postForm = document.getElementById('postForm');
+const postText = document.getElementById('postText');
+const feedList = document.getElementById('feedList');
+
+let currentPage = 'home';
+
+function showNotice(msg) {
+  notice.textContent = msg;
+  notice.classList.add('show');
+}
+
+function clearNotice() {
+  notice.textContent = '';
+  notice.classList.remove('show');
+}
+
+function getUser() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function getPosts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(POSTS_KEY));
+    if (Array.isArray(saved) && saved.length) return saved;
+  } catch {}
+  return [
+    {
+      id: 'welcome-1',
+      author: 'Équipe ChatBook',
+      type: 'home',
+      text: 'Bienvenue sur ChatBook ! Publie ton premier message ou passe dans l’onglet Vidéos.',
+      likes: 12,
+      liked: false,
+      comments: [{ author: 'Clara', text: 'Super interface !' }]
+    },
+    {
+      id: 'reel-1',
+      author: 'Studio Rouge',
+      type: 'videos',
+      text: 'Aperçu vertical inspiré des Reels / TikTok #chatbook',
+      likes: 48,
+      liked: false,
+      comments: []
+    }
+  ];
+}
+
+function savePosts(posts) {
+  localStorage.setItem(POSTS_KEY, JSON.stringify(posts));
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function renderProfile() {
+  const user = getUser();
+  if (!user) return;
+  document.getElementById('profileName').textContent = `${user.firstName} ${user.lastName}`;
+  document.getElementById('profileEmail').textContent = user.email;
+}
+
+function setPage(page) {
+  currentPage = page;
+  document.querySelectorAll('.nav-button[data-page], .mobile-nav-item[data-page]').forEach((el) => {
+    el.classList.toggle('active', el.dataset.page === page);
+  });
+  renderFeed();
+}
+
+function enterApp() {
+  clearNotice();
+  signupScreen.classList.add('hidden');
+  app.classList.remove('hidden');
+  renderProfile();
+  setPage('home');
+}
+
+function renderFeed() {
+  const posts = getPosts().filter((p) =>
+    currentPage === 'videos' ? p.type === 'videos' : true
+  );
+
+  if (!posts.length) {
+    feedList.innerHTML = '<div class="empty">Aucune publication pour le moment.</div>';
+    return;
+  }
+
+  feedList.innerHTML = posts.map((post) => {
+    const commentsHtml = post.comments
+      .map((c) => `<div class="comment"><strong>${escapeHtml(c.author)} :</strong> ${escapeHtml(c.text)}</div>`)
+      .join('');
+
+    if (post.type === 'videos' && currentPage === 'videos') {
+      const initial = escapeHtml(post.author.slice(0, 1).toUpperCase());
+      return `
+        <article class="reel" data-id="${post.id}">
+          <div class="reel-media flower-demo">
+            <div class="reel-shade"></div>
+            <div class="demo-message">${escapeHtml(post.text)}</div>
+            <div class="reel-actions">
+              <div class="reel-avatar">${initial}<span class="follow-dot">+</span></div>
+              <button type="button" class="reel-action" data-action="like">
+                <span class="action-symbol">${post.liked ? '❤️' : '🤍'}</span>
+                <small>${post.likes}</small>
+              </button>
+            </div>
+            <div class="reel-details">
+              <strong>@${escapeHtml(post.author)}</strong>
+              <p>${escapeHtml(post.text)}</p>
+              <small>♪ Son original - ChatBook</small>
+            </div>
+          </div>
+          <div class="comments reel-comments">
+            <h4>Commentaires</h4>
+            ${commentsHtml || '<div class="muted">Aucun commentaire.</div>'}
+            <form class="comment-form" data-action="comment">
+              <input type="text" placeholder="Ajouter un commentaire..." required>
+              <button type="submit" class="secondary">Envoyer</button>
+            </form>
+          </div>
+        </article>
+      `;
+    }
+
+    return `
+      <article class="panel post" data-id="${post.id}">
+        <div class="post-header">
+          <strong>${escapeHtml(post.author)}</strong>
+          <span class="muted">${post.type === 'videos' ? 'Vidéo' : 'Post'}</span>
+        </div>
+        <p class="post-body">${escapeHtml(post.text)}</p>
+        <div class="post-actions">
+          <button type="button" class="secondary" data-action="like">
+            ${post.liked ? '❤️' : '🤍'} J'aime (${post.likes})
+          </button>
+        </div>
+        <div class="comments">
+          <h4>Commentaires</h4>
+          ${commentsHtml || '<div class="muted">Aucun commentaire.</div>'}
+          <form class="comment-form" data-action="comment">
+            <input type="text" placeholder="Écrire un commentaire..." required>
+            <button type="submit" class="secondary">Envoyer</button>
+          </form>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+// Inscription (toujours visible au démarrage)
+signupForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const firstName = document.getElementById('firstName').value.trim();
+  const lastName = document.getElementById('lastName').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const password = passwordInput.value;
+
+  if (!firstName || !lastName || !email || password.length < 6) {
+    showNotice('Remplis tous les champs (mot de passe de 6 caractères minimum).');
+    return;
+  }
+
+  localStorage.setItem(USER_KEY, JSON.stringify({ firstName, lastName, email }));
+  enterApp();
+});
+
+// Connexion avec compte déjà enregistré sur l'appareil
+function handleExistingAccount() {
+  if (!getUser()) {
+    showNotice("Aucun compte trouvé sur cet appareil. Inscris-toi d'abord.");
+    return;
+  }
+  enterApp();
+}
+
+loginButton.addEventListener('click', handleExistingAccount);
+loginButton.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    handleExistingAccount();
+  }
+});
+
+// Afficher / masquer le mot de passe
+togglePassword.addEventListener('click', () => {
+  const show = passwordInput.type === 'password';
+  passwordInput.type = show ? 'text' : 'password';
+  togglePassword.setAttribute('aria-pressed', String(show));
+  togglePassword.setAttribute(
+    'aria-label',
+    show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+  );
+});
+
+// Déconnexion -> retour à l'écran d'inscription
+logoutButton.addEventListener('click', () => {
+  composer.classList.add('hidden');
+  app.classList.add('hidden');
+  signupScreen.classList.remove('hidden');
+});
+
+// Navigation
+document.querySelectorAll('[data-page]').forEach((btn) => {
+  btn.addEventListener('click', () => setPage(btn.dataset.page));
+});
+
+// Compositeur
+function openComposer() {
+  composer.classList.remove('hidden');
+  postText.focus();
+}
+
+document.getElementById('openComposerSidebar').addEventListener('click', openComposer);
+document.getElementById('openComposerMobile').addEventListener('click', openComposer);
+document.getElementById('closeComposer').addEventListener('click', () => composer.classList.add('hidden'));
+
+postForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = postText.value.trim();
+  if (!text) return;
+
+  const user = getUser();
+  const author = user ? `${user.firstName} ${user.lastName}` : 'Utilisateur';
+  const posts = getPosts();
+
+  posts.unshift({
+    id: `post-${Date.now()}`,
+    author,
+    type: currentPage === 'videos' ? 'videos' : 'home',
+    text,
+    likes: 0,
+    liked: false,
+    comments: []
+  });
+
+  savePosts(posts);
+  postText.value = '';
+  composer.classList.add('hidden');
+  renderFeed();
+});
+
+// Likes & commentaires
+feedList.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action="like"]');
+  if (!btn) return;
+  const card = btn.closest('[data-id]');
+  if (!card) return;
+
+  const posts = getPosts();
+  const post = posts.find((p) => p.id === card.dataset.id);
+  if (!post) return;
+
+  post.liked = !post.liked;
+  post.likes += post.liked ? 1 : -1;
+  savePosts(posts);
+  renderFeed();
+});
+
+feedList.addEventListener('submit', (e) => {
+  const form = e.target.closest('.comment-form');
+  if (!form) return;
+  e.preventDefault();
+
+  const input = form.querySelector('input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  const card = form.closest('[data-id]');
+  const posts = getPosts();
+  const post = posts.find((p) => p.id === card.dataset.id);
+  if (!post) return;
+
+  const user = getUser();
+  const author = user ? `${user.firstName} ${user.lastName}` : 'Utilisateur';
+  post.comments.push({ author, text });
+  savePosts(posts);
+  renderFeed();
+});
+</script>
+</body>
+</html>
