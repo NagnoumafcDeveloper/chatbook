@@ -222,7 +222,9 @@ button { cursor: pointer; }
 const USER_KEY = 'chatbook_user_v2';
 const POSTS_KEY = 'chatbook_posts_v2';
 const MSGS_KEY = 'chatbook_msgs_v1';
-const sessionVideos = {};
+const DB_NAME = 'chatbook_videos_db';
+const DB_STORE = 'videos';
+const activeBlobUrls = new Map();
 
 const FLOWER_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1400'%3E%3Cdefs%3E%3CradialGradient id='bg' cx='50%25' cy='46%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%235a732a'/%3E%3Cstop offset='65%25' stop-color='%23233312'/%3E%3Cstop offset='100%25' stop-color='%230c0e08'/%3E%3C/radialGradient%3E%3CradialGradient id='petal' cx='45%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a4d'/%3E%3Cstop offset='55%25' stop-color='%23e11d2a'/%3E%3Cstop offset='100%25' stop-color='%23780912'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='800' height='1400' fill='url(%23bg)'/%3E%3Cellipse cx='330' cy='690' rx='165' ry='250' transform='rotate(-22 330 690)' fill='url(%23petal)'/%3E%3Cellipse cx='490' cy='680' rx='165' ry='245' transform='rotate(24 490 680)' fill='url(%23petal)'/%3E%3Cellipse cx='410' cy='730' rx='175' ry='220' fill='url(%23petal)'/%3E%3Cpath d='M405 640 C395 540 370 490 350 470 M415 645 C430 545 460 500 485 480 M410 650 C412 560 415 510 418 475' stroke='%23ffd426' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")`;
 
@@ -254,13 +256,13 @@ function getPosts() {
     {
       id: 'p1', handle: '@chatbook_officiel', initial: 'C',
       caption: 'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments',
-      sound: 'Son original · ChatBook', bg: FLOWER_BG, likes: 1200, liked: false, followed: false,
+      sound: 'Son original · ChatBook', bg: FLOWER_BG, hasVideo: false, likes: 1200, liked: false, followed: false,
       comments: [{ author: 'Clara', text: 'Trop beau rendu !' }]
     },
     {
       id: 'p2', handle: '@studio_rouge', initial: 'S',
       caption: 'Nouvelle session créative en direct 🔥 #chatbook',
-      sound: 'Beat Nocturne · Studio', bg: 'linear-gradient(160deg, #3b0d18 0%, #141414 55%, #050505 100%)',
+      sound: 'Beat Nocturne · Studio', bg: 'linear-gradient(160deg, #3b0d18 0%, #141414 55%, #050505 100%)', hasVideo: false,
       likes: 842, liked: false, followed: false, comments: []
     }
   ];
@@ -276,6 +278,48 @@ function getMessages() {
 function saveMessages(m) { localStorage.setItem(MSGS_KEY, JSON.stringify(m)); }
 function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
 function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
+
+function openVideoDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveVideoBlob(id, file) {
+  const db = await openVideoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(file, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getVideoBlob(id) {
+  const db = await openVideoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readonly');
+    const req = tx.objectStore(DB_STORE).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function clearVideoDb() {
+  const db = await openVideoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
 
 function enterApp() {
   notice.classList.remove('show');
@@ -330,43 +374,53 @@ function setupVideoObserver() {
   videos.forEach((v) => videoObserver.observe(v));
 }
 
-function renderFeed() {
+async function renderFeed() {
   const posts = getPosts();
-  homeFeed.innerHTML = posts.map((p) => {
-    const blobUrl = sessionVideos[p.id];
-    const mediaHtml = blobUrl
-      ? `<video class="reel-bg" src="${esc(blobUrl)}" loop playsinline ${soundOn ? '' : 'muted'}></video><button type="button" class="icon-btn pause-btn" data-action="toggle-play" aria-label="Pause ou lecture">⏸</button>`
-      : `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
-    return `
-      <article class="reel" data-id="${p.id}">
-        ${mediaHtml}
-        <div class="reel-vignette"></div>
-        <div class="reel-actions">
-          <div class="avatar-wrap">
-            ${esc(p.initial)}
-            <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">${p.followed ? '✓' : '+'}</button>
-          </div>
-          <button type="button" class="action-btn" data-action="like">
-            <span class="action-icon">${p.liked ? '❤️' : '🤍'}</span><span>${formatCount(p.likes)}</span>
-          </button>
-          <button type="button" class="action-btn" data-action="comment">
-            <span class="action-icon">▭</span><span>${p.comments.length}</span>
-          </button>
-          <button type="button" class="action-btn" data-action="share">
-            <span class="action-icon">↪</span><span>Partager</span>
-          </button>
-          <button type="button" class="action-btn" data-action="sound">
-            <span class="action-icon">🎵</span><span>Son</span>
-          </button>
+  activeBlobUrls.forEach((url) => URL.revokeObjectURL(url));
+  activeBlobUrls.clear();
+
+  const mediaList = await Promise.all(posts.map(async (p) => {
+    if (!p.hasVideo) {
+      return `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
+    }
+    const blob = await getVideoBlob(p.id).catch(() => null);
+    if (!blob) {
+      return `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    activeBlobUrls.set(p.id, blobUrl);
+    return `<video class="reel-bg" src="${esc(blobUrl)}" loop playsinline ${soundOn ? '' : 'muted'}></video><button type="button" class="icon-btn pause-btn" data-action="toggle-play" aria-label="Pause ou lecture">⏸</button>`;
+  }));
+
+  homeFeed.innerHTML = posts.map((p, i) => `
+    <article class="reel" data-id="${p.id}">
+      ${mediaList[i]}
+      <div class="reel-vignette"></div>
+      <div class="reel-actions">
+        <div class="avatar-wrap">
+          ${esc(p.initial)}
+          <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">${p.followed ? '✓' : '+'}</button>
         </div>
-        <div class="reel-meta">
-          <div class="handle">${esc(p.handle)}</div>
-          <p class="caption">${esc(p.caption)}</p>
-          <div class="sound">♪ ${esc(p.sound)}</div>
-        </div>
-      </article>
-    `;
-  }).join('');
+        <button type="button" class="action-btn" data-action="like">
+          <span class="action-icon">${p.liked ? '❤️' : '🤍'}</span><span>${formatCount(p.likes)}</span>
+        </button>
+        <button type="button" class="action-btn" data-action="comment">
+          <span class="action-icon">▭</span><span>${p.comments.length}</span>
+        </button>
+        <button type="button" class="action-btn" data-action="share">
+          <span class="action-icon">↪</span><span>Partager</span>
+        </button>
+        <button type="button" class="action-btn" data-action="sound">
+          <span class="action-icon">🎵</span><span>Son</span>
+        </button>
+      </div>
+      <div class="reel-meta">
+        <div class="handle">${esc(p.handle)}</div>
+        <p class="caption">${esc(p.caption)}</p>
+        <div class="sound">♪ ${esc(p.sound)}</div>
+      </div>
+    </article>
+  `).join('');
   setupVideoObserver();
 }
 
@@ -434,9 +488,10 @@ function switchTab(tab) {
       </div>
     `;
     document.getElementById('logoutBtn').onclick = () => { app.classList.add('hidden'); signupScreen.classList.remove('hidden'); };
-    document.getElementById('resetDemoBtn').onclick = () => {
+    document.getElementById('resetDemoBtn').onclick = async () => {
       localStorage.removeItem(POSTS_KEY);
       localStorage.removeItem(MSGS_KEY);
+      await clearVideoDb().catch(() => {});
       switchTab('home');
     };
   }
@@ -522,7 +577,7 @@ document.getElementById('commentForm').addEventListener('submit', (e) => {
 
 document.getElementById('openPublishBtn').onclick = () => publishSheet.classList.remove('hidden');
 document.getElementById('closePublish').onclick = () => publishSheet.classList.add('hidden');
-document.getElementById('publishForm').addEventListener('submit', (e) => {
+document.getElementById('publishForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const textarea = document.getElementById('publishText');
   const fileInput = document.getElementById('publishVideo');
@@ -532,7 +587,7 @@ document.getElementById('publishForm').addEventListener('submit', (e) => {
   const u = getUser() || { firstName: 'Moi', lastName: '' };
   const id = 'p-' + Date.now();
   const file = fileInput.files && fileInput.files[0];
-  if (file) sessionVideos[id] = URL.createObjectURL(file);
+  if (file) await saveVideoBlob(id, file).catch(() => {});
 
   const posts = getPosts();
   posts.unshift({
@@ -542,6 +597,7 @@ document.getElementById('publishForm').addEventListener('submit', (e) => {
     caption: text,
     sound: file ? file.name : 'Son original · ChatBook',
     bg: FLOWER_BG,
+    hasVideo: Boolean(file),
     likes: 0, liked: false, followed: false, comments: []
   });
   savePosts(posts);
