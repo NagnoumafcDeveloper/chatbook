@@ -107,7 +107,12 @@ button { cursor: pointer; }
 .page-panel { padding: 74px 16px 86px; max-width: 640px; margin: 0 auto; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .secondary { background: #242424; color: #fff; border: 1px solid #3c3c3c; border-radius: 9px; padding: 9px 13px; }
-.row-gap { display: flex; gap: 8px; margin-top: 10px; }
+.danger { background: #3b1218; color: #ff9ca4; border: 1px solid #6e202b; border-radius: 9px; padding: 8px 12px; font-weight: 600; }
+.row-gap { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.post-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.post-badge { display: inline-block; font-size: 11px; color: var(--muted); background: #202020; border: 1px solid #333; padding: 2px 8px; border-radius: 999px; margin-top: 4px; }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 18px 0 10px; }
+.section-head h3 { margin: 0; font-size: 17px; }
 
 .sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.72); display: grid; align-items: end; }
 .sheet { background: #161616; border-top: 1px solid #333; border-radius: 20px 20px 0 0; padding: 18px; max-height: 75dvh; overflow-y: auto; }
@@ -238,6 +243,7 @@ const toastEl = document.getElementById('toast');
 let activePostId = null;
 let soundOn = false;
 let searchQuery = '';
+let showAllInProfile = false;
 let videoObserver = null;
 let toastTimer = null;
 
@@ -254,6 +260,11 @@ function esc(str) {
   return d.innerHTML;
 }
 function getUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
+function getUserHandle(u) {
+  if (!u) return '@moi';
+  const raw = `${u.firstName || ''}_${u.lastName || ''}`.toLowerCase().replace(/[^a-z0-9_]/g, '');
+  return '@' + (raw || 'utilisateur');
+}
 function getPosts() {
   try {
     const p = JSON.parse(localStorage.getItem(POSTS_KEY));
@@ -318,6 +329,16 @@ async function getVideoBlob(id) {
   });
 }
 
+async function deleteVideoBlob(id) {
+  const db = await openVideoDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function clearVideoDb() {
   const db = await openVideoDb();
   return new Promise((resolve, reject) => {
@@ -326,6 +347,19 @@ async function clearVideoDb() {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+async function deletePost(postId) {
+  const posts = getPosts().filter((p) => p.id !== postId);
+  savePosts(posts);
+  await deleteVideoBlob(postId).catch(() => {});
+  const oldUrl = activeBlobUrls.get(postId);
+  if (oldUrl) {
+    URL.revokeObjectURL(oldUrl);
+    activeBlobUrls.delete(postId);
+  }
+  showToast('Publication supprimée');
+  renderProfile();
 }
 
 function enterApp() {
@@ -453,10 +487,68 @@ function renderMessages() {
     const text = input.value.trim();
     if (!text) return;
     const u = getUser();
-    msgs.push({ author: u ? `@${u.firstName.toLowerCase()}` : '@moi', text });
+    msgs.push({ author: getUserHandle(u), text });
     saveMessages(msgs);
     renderMessages();
   };
+}
+
+function renderProfile() {
+  const u = getUser() || { firstName: 'Invité', lastName: '', email: '' };
+  const handle = getUserHandle(u);
+  const allPosts = getPosts();
+  const myPosts = allPosts.filter((p) => p.handle === handle);
+  const list = showAllInProfile ? allPosts : myPosts;
+
+  document.getElementById('profilePage').innerHTML = `
+    <div class="card">
+      <h2>${esc(u.firstName)} ${esc(u.lastName)}</h2>
+      <p style="color:#aaa;margin:4px 0;">${esc(handle)} · ${esc(u.email)}</p>
+      <p style="color:var(--muted);font-size:13px;margin:6px 0 0;">${myPosts.length} publication(s) à ton nom</p>
+      <div class="row-gap">
+        <button type="button" class="secondary" id="logoutBtn">Déconnexion</button>
+        <button type="button" class="secondary" id="resetDemoBtn">Réinitialiser démo</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h3>${showAllInProfile ? 'Toutes les publications' : 'Mes publications'} (${list.length})</h3>
+      <button type="button" class="secondary" id="toggleProfileScope">${showAllInProfile ? 'Voir uniquement les miennes' : 'Voir tout'}</button>
+    </div>
+
+    ${list.length ? list.map((p) => `
+      <div class="card" data-post-id="${esc(p.id)}">
+        <div class="post-header">
+          <div>
+            <strong>${esc(p.handle)}</strong>
+            <div class="post-badge">${p.hasVideo ? 'Vidéo IndexedDB' : 'Carte démo'} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
+          </div>
+          <button type="button" class="danger" data-delete-post="${esc(p.id)}">Supprimer</button>
+        </div>
+        <p style="margin:10px 0 4px;">${esc(p.caption)}</p>
+      </div>
+    `).join('') : '<div class="card" style="color:var(--muted);">Aucune publication ici pour le moment. Clique sur <strong>+</strong> pour en créer une.</div>'}
+  `;
+
+  document.getElementById('logoutBtn').onclick = () => { app.classList.add('hidden'); signupScreen.classList.remove('hidden'); };
+  document.getElementById('resetDemoBtn').onclick = async () => {
+    localStorage.removeItem(POSTS_KEY);
+    localStorage.removeItem(MSGS_KEY);
+    await clearVideoDb().catch(() => {});
+    showToast('Démo réinitialisée');
+    renderProfile();
+  };
+  document.getElementById('toggleProfileScope').onclick = () => {
+    showAllInProfile = !showAllInProfile;
+    renderProfile();
+  };
+  document.querySelectorAll('[data-delete-post]').forEach((btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.deletePost;
+      if (!confirm('Supprimer définitivement cette publication ?')) return;
+      await deletePost(id);
+    };
+  });
 }
 
 function switchTab(tab) {
@@ -474,26 +566,7 @@ function switchTab(tab) {
   }
   if (tab === 'discover') renderDiscover();
   if (tab === 'messages') renderMessages();
-  if (tab === 'profile') {
-    const u = getUser() || { firstName: 'Invité', lastName: '', email: '' };
-    document.getElementById('profilePage').innerHTML = `
-      <div class="card">
-        <h2>${esc(u.firstName)} ${esc(u.lastName)}</h2>
-        <p style="color:#aaa">${esc(u.email)}</p>
-        <div class="row-gap">
-          <button type="button" class="secondary" id="logoutBtn">Déconnexion</button>
-          <button type="button" class="secondary" id="resetDemoBtn">Réinitialiser démo</button>
-        </div>
-      </div>
-    `;
-    document.getElementById('logoutBtn').onclick = () => { app.classList.add('hidden'); signupScreen.classList.remove('hidden'); };
-    document.getElementById('resetDemoBtn').onclick = async () => {
-      localStorage.removeItem(POSTS_KEY);
-      localStorage.removeItem(MSGS_KEY);
-      await clearVideoDb().catch(() => {});
-      switchTab('home');
-    };
-  }
+  if (tab === 'profile') renderProfile();
 }
 
 function openComments(postId) {
@@ -542,6 +615,12 @@ document.getElementById('signupForm').addEventListener('submit', (e) => {
 document.getElementById('loginButton').addEventListener('click', () => {
   if (!getUser()) return showNotice("Aucun compte trouvé sur cet appareil. Inscris-toi d'abord.");
   enterApp();
+});
+document.getElementById('loginButton').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    document.getElementById('loginButton').click();
+  }
 });
 document.getElementById('togglePassword').addEventListener('click', () => {
   const input = document.getElementById('password');
@@ -626,7 +705,7 @@ document.getElementById('publishForm').addEventListener('submit', async (e) => {
   const posts = getPosts();
   posts.unshift({
     id,
-    handle: '@' + `${u.firstName}_${u.lastName}`.toLowerCase().replace(/[^a-z0-9_]/g, '') || '@utilisateur',
+    handle: getUserHandle(u),
     initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
     caption: text,
     sound: file ? file.name : 'Son original · ChatBook',
