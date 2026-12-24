@@ -64,6 +64,12 @@ button { cursor: pointer; }
 }
 .brand { font-size: 24px; font-weight: 800; pointer-events: auto; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
 .brand span { color: var(--red); }
+.sound-pill {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.55); color: #fff;
+  border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+  backdrop-filter: blur(8px);
+}
 
 .feed-stage {
   height: calc(100dvh - 66px); overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
@@ -74,6 +80,20 @@ button { cursor: pointer; }
 .reel-vignette {
   position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(0,0,0,.45) 0%, transparent 25%, transparent 55%, rgba(0,0,0,.82) 100%);
+}
+.playback-badge {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.92);
+  z-index: 9; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 18px; border-radius: 999px;
+  background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.2);
+  color: #fff; font-size: 15px; font-weight: 700;
+  opacity: 0; transition: opacity .18s ease, transform .18s ease;
+}
+.reel.is-paused .playback-badge,
+.playback-badge.flash {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
 }
 .reel-actions {
   position: absolute; right: 12px; bottom: 24px; z-index: 10;
@@ -175,6 +195,10 @@ button { cursor: pointer; }
 <div id="app" class="hidden">
   <header class="topbar">
     <div class="brand">Chat<span>Book</span></div>
+    <button type="button" class="sound-pill" id="topSoundBtn" aria-label="Basculer le son du feed">
+      <span id="topSoundIcon">🔇</span>
+      <span id="topSoundLabel">Coupé</span>
+    </button>
   </header>
 
   <main id="homeFeed" class="feed-stage"></main>
@@ -239,6 +263,9 @@ const commentsSheet = document.getElementById('commentsSheet');
 const publishSheet = document.getElementById('publishSheet');
 const commentsList = document.getElementById('commentsList');
 const toastEl = document.getElementById('toast');
+const topSoundBtn = document.getElementById('topSoundBtn');
+const topSoundIcon = document.getElementById('topSoundIcon');
+const topSoundLabel = document.getElementById('topSoundLabel');
 
 let activePostId = null;
 let soundOn = false;
@@ -246,6 +273,7 @@ let searchQuery = '';
 let showAllInProfile = false;
 let videoObserver = null;
 let toastTimer = null;
+let pendingHashHandled = false;
 
 function showToast(msg) {
   toastEl.textContent = msg;
@@ -296,6 +324,59 @@ function getMessages() {
 function saveMessages(m) { localStorage.setItem(MSGS_KEY, JSON.stringify(m)); }
 function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
 function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
+
+function syncSoundUI() {
+  topSoundIcon.textContent = soundOn ? '🔊' : '🔇';
+  topSoundLabel.textContent = soundOn ? 'Actif' : 'Coupé';
+  homeFeed.querySelectorAll('.reel').forEach((reel) => {
+    const hasVideo = Boolean(reel.querySelector('video.reel-bg'));
+    const icon = reel.querySelector('[data-action="sound"] .action-icon');
+    const label = reel.querySelector('[data-action="sound"] span:last-child');
+    if (!icon || !label) return;
+    if (hasVideo) {
+      icon.textContent = soundOn ? '🔊' : '🔇';
+      label.textContent = soundOn ? 'Actif' : 'Coupé';
+    } else {
+      icon.textContent = '🎵';
+      label.textContent = 'Son';
+    }
+  });
+}
+
+function flashPlaybackBadge(reel, text) {
+  const badge = reel.querySelector('.playback-badge');
+  if (!badge) return;
+  badge.textContent = text;
+  badge.classList.add('flash');
+  clearTimeout(badge._flashTimer);
+  badge._flashTimer = setTimeout(() => badge.classList.remove('flash'), 750);
+}
+
+function syncReelPlaybackState(video) {
+  const reel = video.closest('.reel');
+  if (!reel) return;
+  const badge = reel.querySelector('.playback-badge');
+  if (video.paused) {
+    reel.classList.add('is-paused');
+    if (badge) badge.textContent = '⏸ Pause';
+  } else {
+    reel.classList.remove('is-paused');
+    if (badge) badge.textContent = '▶ Lecture';
+  }
+}
+
+function toggleSoundGlobal(preferredReel = null) {
+  const videos = homeFeed.querySelectorAll('video.reel-bg');
+  if (!videos.length) {
+    const post = preferredReel ? getPosts().find((p) => p.id === preferredReel.dataset.id) : null;
+    showToast(post ? `Son : ${post.sound}` : 'Aucune vidéo dans le feed');
+    return;
+  }
+  soundOn = !soundOn;
+  videos.forEach((v) => { v.muted = !soundOn; });
+  syncSoundUI();
+  showToast(soundOn ? 'Son activé' : 'Son coupé');
+}
 
 function openVideoDb() {
   return new Promise((resolve, reject) => {
@@ -362,6 +443,24 @@ async function deletePost(postId) {
   renderProfile();
 }
 
+function scrollToHashPost(showNotFound = false) {
+  const match = location.hash.match(/^#post=(.+)$/);
+  if (!match) return;
+  const targetId = decodeURIComponent(match[1]);
+  const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(targetId)}"]`);
+  if (!reel) {
+    if (showNotFound) showToast('Publication introuvable dans ce feed');
+    return;
+  }
+  reel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const video = reel.querySelector('video.reel-bg');
+  if (video) {
+    delete video.dataset.manualPause;
+    video.muted = !soundOn;
+    video.play().catch(() => {});
+  }
+}
+
 function enterApp() {
   notice.classList.remove('show');
   signupScreen.classList.add('hidden');
@@ -371,13 +470,21 @@ function enterApp() {
 
 function toggleVideoPlayback(video) {
   if (!video) return;
+  const reel = video.closest('.reel');
   if (video.paused) {
     delete video.dataset.manualPause;
     video.muted = !soundOn;
-    video.play().catch(() => {});
+    video.play().then(() => {
+      syncReelPlaybackState(video);
+      if (reel) flashPlaybackBadge(reel, '▶ Lecture');
+    }).catch(() => {
+      syncReelPlaybackState(video);
+    });
   } else {
     video.dataset.manualPause = '1';
     video.pause();
+    syncReelPlaybackState(video);
+    if (reel) flashPlaybackBadge(reel, '⏸ Pause');
   }
 }
 
@@ -386,6 +493,11 @@ function setupVideoObserver() {
   const videos = homeFeed.querySelectorAll('video.reel-bg');
   if (!videos.length) return;
 
+  videos.forEach((v) => {
+    v.addEventListener('play', () => syncReelPlaybackState(v));
+    v.addEventListener('pause', () => syncReelPlaybackState(v));
+  });
+
   videoObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -393,11 +505,14 @@ function setupVideoObserver() {
         if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
           if (video.dataset.manualPause !== '1') {
             video.muted = !soundOn;
-            video.play().catch(() => {});
+            video.play().then(() => syncReelPlaybackState(video)).catch(() => syncReelPlaybackState(video));
+          } else {
+            syncReelPlaybackState(video);
           }
         } else {
           video.pause();
           delete video.dataset.manualPause;
+          syncReelPlaybackState(video);
         }
       });
     },
@@ -426,9 +541,10 @@ async function renderFeed() {
   }));
 
   homeFeed.innerHTML = posts.map((p, i) => `
-    <article class="reel" data-id="${p.id}">
+    <article class="reel ${p.hasVideo ? 'is-paused' : ''}" data-id="${p.id}">
       ${mediaList[i]}
       <div class="reel-vignette"></div>
+      ${p.hasVideo ? '<div class="playback-badge" aria-hidden="true">⏸ Pause</div>' : ''}
       <div class="reel-actions">
         <div class="avatar-wrap">
           ${esc(p.initial)}
@@ -444,7 +560,7 @@ async function renderFeed() {
           <span class="action-icon">↪</span><span>Partager</span>
         </button>
         <button type="button" class="action-btn" data-action="sound">
-          <span class="action-icon">🎵</span><span>Son</span>
+          <span class="action-icon">${p.hasVideo ? (soundOn ? '🔊' : '🔇') : '🎵'}</span><span>${p.hasVideo ? (soundOn ? 'Actif' : 'Coupé') : 'Son'}</span>
         </button>
       </div>
       <div class="reel-meta">
@@ -455,6 +571,12 @@ async function renderFeed() {
     </article>
   `).join('');
   setupVideoObserver();
+  syncSoundUI();
+
+  if (!pendingHashHandled) {
+    pendingHashHandled = true;
+    requestAnimationFrame(() => scrollToHashPost(true));
+  }
 }
 
 function renderDiscover() {
@@ -554,6 +676,7 @@ function renderProfile() {
 function switchTab(tab) {
   document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
   homeFeed.classList.toggle('hidden', tab !== 'home');
+  topSoundBtn.classList.toggle('hidden', tab !== 'home');
   document.getElementById('discoverPage').classList.toggle('hidden', tab !== 'discover');
   document.getElementById('messagesPage').classList.toggle('hidden', tab !== 'messages');
   document.getElementById('profilePage').classList.toggle('hidden', tab !== 'profile');
@@ -562,7 +685,10 @@ function switchTab(tab) {
     renderFeed();
   } else if (videoObserver) {
     videoObserver.disconnect();
-    homeFeed.querySelectorAll('video.reel-bg').forEach((v) => v.pause());
+    homeFeed.querySelectorAll('video.reel-bg').forEach((v) => {
+      v.pause();
+      syncReelPlaybackState(v);
+    });
   }
   if (tab === 'discover') renderDiscover();
   if (tab === 'messages') renderMessages();
@@ -602,6 +728,15 @@ async function sharePost(post) {
     showToast('Lien copié !');
   }
 }
+
+topSoundBtn.addEventListener('click', () => toggleSoundGlobal());
+
+window.addEventListener('hashchange', () => {
+  if (!app.classList.contains('hidden')) {
+    switchTab('home');
+    requestAnimationFrame(() => scrollToHashPost(true));
+  }
+});
 
 document.getElementById('signupForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -659,14 +794,7 @@ homeFeed.addEventListener('click', async (e) => {
   } else if (action === 'share') {
     await sharePost(post);
   } else if (action === 'sound') {
-    const video = reel.querySelector('video.reel-bg');
-    if (video) {
-      soundOn = !soundOn;
-      homeFeed.querySelectorAll('video.reel-bg').forEach((v) => { v.muted = !soundOn; });
-      showToast(soundOn ? 'Son activé' : 'Son coupé');
-    } else {
-      showToast(`Son : ${post.sound}`);
-    }
+    toggleSoundGlobal(reel);
   }
 });
 
