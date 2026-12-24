@@ -11,6 +11,7 @@
     html, body { margin:0; padding:0; background:var(--black); color:#fff; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; }
     button, input, textarea { font:inherit; }
     button { cursor:pointer; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
     .hidden { display:none !important; }
 
     #signupScreen { min-height:100dvh; display:grid; place-items:center; padding:20px; background:radial-gradient(ellipse at top,#4b0d17,transparent 60%),#0a0a0a; }
@@ -70,10 +71,12 @@
     .sheet { background:#161616; border-top:1px solid #333; border-radius:20px 20px 0 0; padding:18px; max-height:75dvh; overflow-y:auto; }
     .sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
     .sheet textarea { width:100%; min-height:95px; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:10px; padding:12px; margin-bottom:12px; resize:vertical; }
+    .publish-error { display:none; padding:10px 12px; border-radius:10px; background:#3b171d; color:#ffc5ca; margin-bottom:12px; font-size:13px; word-break:break-word; }
+    .publish-error.show { display:block; }
     .comment-item { padding:10px 0; border-bottom:1px solid #262626; font-size:14px; }
     .comment-form { display:flex; gap:8px; margin-top:12px; }
     .comment-form input { flex:1; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:20px; padding:10px 14px; }
-    .toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:50; background:rgba(25,25,25,.95); color:#fff; border:1px solid #3d3d3d; padding:10px 16px; border-radius:999px; font-size:13px; pointer-events:none; }
+    .toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:50; background:rgba(25,25,25,.95); color:#fff; border:1px solid #3d3d3d; padding:10px 16px; border-radius:999px; font-size:13px; pointer-events:none; max-width:92vw; text-align:center; }
 
     .bottom-nav { position:fixed; left:0; right:0; bottom:0; z-index:30; height:calc(66px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); background:#000; border-top:1px solid #1e1e1e; display:grid; grid-template-columns:repeat(5,1fr); align-items:center; }
     .nav-item { border:0; background:transparent; color:#9b9b9b; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:19px; }
@@ -144,10 +147,11 @@
           <strong>Nouvelle vidéo / publication</strong>
           <button type="button" class="secondary" id="closePublish">✕</button>
         </div>
+        <div id="publishError" class="publish-error" role="alert"></div>
         <form id="publishForm">
           <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
           <input id="publishVideo" type="file" accept="video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
-          <button type="submit" class="primary">Publier</button>
+          <button id="publishSubmitBtn" type="submit" class="primary">Publier</button>
         </form>
       </div>
     </div>
@@ -189,6 +193,8 @@
     const homeFeed = document.getElementById('homeFeed');
     const commentsSheet = document.getElementById('commentsSheet');
     const publishSheet = document.getElementById('publishSheet');
+    const publishErrorEl = document.getElementById('publishError');
+    const publishSubmitBtn = document.getElementById('publishSubmitBtn');
     const commentsList = document.getElementById('commentsList');
     const toastEl = document.getElementById('toast');
     const topSoundBtn = document.getElementById('topSoundBtn');
@@ -210,7 +216,12 @@
       toastEl.textContent = msg;
       toastEl.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+    }
+    function setPublishError(msg) {
+      if (!msg) { publishErrorEl.textContent = ''; publishErrorEl.classList.remove('show'); return; }
+      publishErrorEl.textContent = msg;
+      publishErrorEl.classList.add('show');
     }
     function esc(str) {
       const d = document.createElement('div');
@@ -795,58 +806,85 @@
       if (countEl && updated) countEl.textContent = String(updated.comments.length);
     });
 
-    document.getElementById('openPublishBtn').onclick = () => publishSheet.classList.remove('hidden');
+    document.getElementById('openPublishBtn').onclick = () => {
+      setPublishError('');
+      publishSheet.classList.remove('hidden');
+    };
     document.getElementById('closePublish').onclick = () => publishSheet.classList.add('hidden');
 
     document.getElementById('publishForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      setPublishError('');
       const textarea = document.getElementById('publishText');
       const fileInput = document.getElementById('publishVideo');
       const text = textarea.value.trim();
       if (!text) return;
+
       const u = getCurrentProfile();
       const id = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
       const file = fileInput.files && fileInput.files[0];
 
-      let videoPath = null;
-      let videoUrl = null;
+      publishSubmitBtn.disabled = true;
+      publishSubmitBtn.textContent = 'Publication en cours...';
 
-      if (file) await saveVideoBlob(id, file).catch(() => {});
+      try {
+        let videoPath = null;
+        let videoUrl = null;
 
-      if (supabaseClient && cloudUser) {
-        if (file) {
-          const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
-          videoPath = `${cloudUser.id}/${id}.${ext}`;
-          const { error: upErr } = await supabaseClient.storage.from('videos').upload(videoPath, file, { contentType:file.type || 'video/mp4', upsert:false });
-          if (upErr) { showToast('Upload vidéo impossible : ' + upErr.message); return; }
-          const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
-          videoUrl = pub?.publicUrl || null;
+        if (file) await saveVideoBlob(id, file).catch(() => {});
+
+        if (supabaseClient && cloudUser) {
+          if (file) {
+            const rawExt = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const ext = rawExt || 'mp4';
+            videoPath = `${cloudUser.id}/${id}.${ext}`;
+            const { error: upErr } = await supabaseClient.storage
+              .from('videos')
+              .upload(videoPath, file, { contentType: file.type || 'video/mp4', upsert: false });
+            if (upErr) {
+              const msg = 'Upload vidéo impossible : ' + upErr.message;
+              setPublishError(msg);
+              showToast(msg);
+              return;
+            }
+            const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
+            videoUrl = pub?.publicUrl || null;
+          }
+          const { error: insErr } = await supabaseClient.from('posts').insert({
+            id,
+            user_id: cloudUser.id,
+            handle: u.handle,
+            initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
+            caption: text,
+            sound: file ? file.name : 'Son original · ChatBook',
+            bg: FLOWER_BG,
+            has_video: Boolean(file),
+            video_path: videoPath,
+            video_url: videoUrl,
+            likes_count: 0
+          });
+          if (insErr) {
+            const msg = 'Publication cloud impossible : ' + insErr.message;
+            setPublishError(msg);
+            showToast(msg);
+            return;
+          }
+        } else {
+          const localPosts = getLocalPosts();
+          localPosts.unshift({ id, userId:null, handle:u.handle, initial:(u.firstName || 'U').slice(0, 1).toUpperCase(), caption:text, sound:file ? file.name : 'Son original · ChatBook', bg:FLOWER_BG, hasVideo:Boolean(file), videoPath:null, videoUrl:null, likes:0, liked:false, followed:false, comments:[] });
+          saveLocalPosts(localPosts);
         }
-        const { error: insErr } = await supabaseClient.from('posts').insert({
-          id,
-          user_id:cloudUser.id,
-          handle:u.handle,
-          initial:(u.firstName || 'U').slice(0, 1).toUpperCase(),
-          caption:text,
-          sound:file ? file.name : 'Son original · ChatBook',
-          bg:FLOWER_BG,
-          has_video:Boolean(file),
-          video_path:videoPath,
-          video_url:videoUrl,
-          likes_count:0
-        });
-        if (insErr) { showToast('Publication cloud impossible : ' + insErr.message); return; }
-      } else {
-        const localPosts = getLocalPosts();
-        localPosts.unshift({ id, userId:null, handle:u.handle, initial:(u.firstName || 'U').slice(0, 1).toUpperCase(), caption:text, sound:file ? file.name : 'Son original · ChatBook', bg:FLOWER_BG, hasVideo:Boolean(file), videoPath:null, videoUrl:null, likes:0, liked:false, followed:false, comments:[] });
-        saveLocalPosts(localPosts);
-      }
 
-      textarea.value = '';
-      fileInput.value = '';
-      publishSheet.classList.add('hidden');
-      showToast('Publication en ligne');
-      await switchTab('home');
+        textarea.value = '';
+        fileInput.value = '';
+        setPublishError('');
+        publishSheet.classList.add('hidden');
+        showToast('Publication en ligne');
+        await switchTab('home');
+      } finally {
+        publishSubmitBtn.disabled = false;
+        publishSubmitBtn.textContent = 'Publier';
+      }
     });
 
     document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
