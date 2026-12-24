@@ -171,6 +171,7 @@
   <script>
     const SUPABASE_URL = 'https://ytvbsdravuqujslmexxg.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_JeorWp0hbHo2DFKjHCJlEA_J6Uk9KYy';
+    const UPLOAD_TIMEOUT_MS = 45000;
 
     const USER_KEY = 'chatbook_user_v2';
     const POSTS_KEY = 'chatbook_posts_v2';
@@ -313,6 +314,14 @@
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+    }
+
+    function withTimeout(promise, ms, label) {
+      let timer;
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} : délai dépassé (${Math.round(ms / 1000)} s)`)), ms);
+      });
+      return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
     }
 
     function syncSoundUI() {
@@ -838,9 +847,13 @@
             const rawExt = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
             const ext = rawExt || 'mp4';
             videoPath = `${cloudUser.id}/${id}.${ext}`;
-            const { error: upErr } = await supabaseClient.storage
-              .from('videos')
-              .upload(videoPath, file, { contentType: file.type || 'video/mp4', upsert: false });
+            const { error: upErr } = await withTimeout(
+              supabaseClient.storage
+                .from('videos')
+                .upload(videoPath, file, { contentType: file.type || 'video/mp4', upsert: false }),
+              UPLOAD_TIMEOUT_MS,
+              'Upload vidéo'
+            );
             if (upErr) {
               const msg = 'Upload vidéo impossible : ' + upErr.message;
               setPublishError(msg);
@@ -850,19 +863,23 @@
             const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
             videoUrl = pub?.publicUrl || null;
           }
-          const { error: insErr } = await supabaseClient.from('posts').insert({
-            id,
-            user_id: cloudUser.id,
-            handle: u.handle,
-            initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
-            caption: text,
-            sound: file ? file.name : 'Son original · ChatBook',
-            bg: FLOWER_BG,
-            has_video: Boolean(file),
-            video_path: videoPath,
-            video_url: videoUrl,
-            likes_count: 0
-          });
+          const { error: insErr } = await withTimeout(
+            supabaseClient.from('posts').insert({
+              id,
+              user_id: cloudUser.id,
+              handle: u.handle,
+              initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
+              caption: text,
+              sound: file ? file.name : 'Son original · ChatBook',
+              bg: FLOWER_BG,
+              has_video: Boolean(file),
+              video_path: videoPath,
+              video_url: videoUrl,
+              likes_count: 0
+            }),
+            UPLOAD_TIMEOUT_MS,
+            'Insertion base'
+          );
           if (insErr) {
             const msg = 'Publication cloud impossible : ' + insErr.message;
             setPublishError(msg);
@@ -881,6 +898,10 @@
         publishSheet.classList.add('hidden');
         showToast('Publication en ligne');
         await switchTab('home');
+      } catch (err) {
+        const msg = 'Erreur publication : ' + (err && err.message ? err.message : String(err));
+        setPublishError(msg);
+        showToast(msg);
       } finally {
         publishSubmitBtn.disabled = false;
         publishSubmitBtn.textContent = 'Publier';
