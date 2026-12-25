@@ -1,5 +1,4 @@
-
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
@@ -151,7 +150,7 @@
         <div id="publishError" class="publish-error" role="alert"></div>
         <form id="publishForm">
           <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
-          <input id="publishVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
+          <input id="publishVideo" type="file" accept="video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
           <button id="publishSubmitBtn" type="submit" class="primary">Publier</button>
         </form>
       </div>
@@ -173,7 +172,6 @@
     const SUPABASE_URL = 'https://ytvbsdravuqujslmexxg.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_JeorWp0hbHo2DFKjHCJlEA_J6Uk9KYy';
     const UPLOAD_TIMEOUT_MS = 45000;
-    const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
     const USER_KEY = 'chatbook_user_v2';
     const POSTS_KEY = 'chatbook_posts_v2';
@@ -183,7 +181,6 @@
     const activeBlobUrls = new Map();
 
     const FLOWER_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1400'%3E%3Cdefs%3E%3CradialGradient id='bg' cx='50%25' cy='46%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%235a732a'/%3E%3Cstop offset='65%25' stop-color='%23233312'/%3E%3Cstop offset='100%25' stop-color='%230c0e08'/%3E%3C/radialGradient%3E%3CradialGradient id='petal' cx='45%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a4d'/%3E%3Cstop offset='55%25' stop-color='%23e11d2a'/%3E%3Cstop offset='100%25' stop-color='%23780912'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='800' height='1400' fill='url(%23bg)'/%3E%3Cellipse cx='330' cy='690' rx='165' ry='250' transform='rotate(-22 330 690)' fill='url(%23petal)'/%3E%3Cellipse cx='490' cy='680' rx='165' ry='245' transform='rotate(24 490 680)' fill='url(%23petal)'/%3E%3Cellipse cx='410' cy='730' rx='175' ry='220' fill='url(%23petal)'/%3E%3Cpath d='M405 640 C395 540 370 490 350 470 M415 645 C430 545 460 500 485 480 M410 650 C412 560 415 510 418 475' stroke='%23ffd426' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")`;
-    const DEFAULT_GRADIENT_BG = 'linear-gradient(160deg,#3b0d18 0%,#141414 55%,#050505 100%)';
 
     const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -232,12 +229,6 @@
       d.textContent = str == null ? '' : String(str);
       return d.innerHTML;
     }
-    function safeBg(bg) {
-      if (typeof bg !== 'string') return FLOWER_BG;
-      const trimmed = bg.trim();
-      if (trimmed.startsWith('url("data:image/svg+xml,') || trimmed.startsWith('linear-gradient(')) return trimmed;
-      return FLOWER_BG;
-    }
     function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
     function clearNotice() { notice.textContent = ''; notice.classList.remove('show'); }
     function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
@@ -253,7 +244,7 @@
     function getDefaultPosts() {
       return [
         { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, followed:false, comments:[{ author:'Clara', text:'Trop beau rendu !' }] },
-        { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:DEFAULT_GRADIENT_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, followed:false, comments:[] }
+        { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:'linear-gradient(160deg,#3b0d18 0%,#141414 55%,#050505 100%)', hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, followed:false, comments:[] }
       ];
     }
 
@@ -406,7 +397,7 @@
           initial: row.initial || 'U',
           caption: row.caption,
           sound: row.sound || 'Son original · ChatBook',
-          bg: safeBg(row.bg),
+          bg: row.bg || FLOWER_BG,
           hasVideo: Boolean(row.has_video),
           videoPath: row.video_path || null,
           videoUrl: row.video_url || null,
@@ -419,19 +410,15 @@
     }
 
     async function refreshPosts() {
-      const fallback = getLocalPosts();
       if (supabaseClient && cloudUser) {
         try {
-          const cloudPosts = await fetchCloudPosts();
-          if (Array.isArray(cloudPosts) && cloudPosts.length > 0) {
-            postsCache = cloudPosts;
-            return;
-          }
+          postsCache = await fetchCloudPosts();
+          return;
         } catch (err) {
           console.warn('Fallback local posts:', err);
         }
       }
-      postsCache = fallback.length ? fallback : getDefaultPosts();
+      postsCache = getLocalPosts();
     }
 
     function scrollToHashPost(showNotFound = false) {
@@ -487,15 +474,11 @@
     }
 
     async function renderFeed() {
-      if (!Array.isArray(postsCache) || !postsCache.length) {
-        postsCache = getDefaultPosts();
-      }
-
       activeBlobUrls.forEach((url) => URL.revokeObjectURL(url));
       activeBlobUrls.clear();
 
       const mediaList = await Promise.all(postsCache.map(async (p) => {
-        if (!p.hasVideo) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
+        if (!p.hasVideo) return `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
         let src = p.videoUrl || '';
         if (!src) {
           const blob = await getVideoBlob(p.id).catch(() => null);
@@ -504,8 +487,8 @@
             activeBlobUrls.set(p.id, src);
           }
         }
-        if (!src) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
-        return `<video class="reel-bg" src="${esc(src)}" loop playsinline preload="metadata" ${soundOn ? '' : 'muted'}></video>`;
+        if (!src) return `<div class="reel-bg" style="background-image:${p.bg}"></div>`;
+        return `<video class="reel-bg" src="${esc(src)}" loop playsinline ${soundOn ? '' : 'muted'}></video>`;
       }));
 
       homeFeed.innerHTML = postsCache.map((p, i) => `
@@ -575,8 +558,8 @@
         const input = document.getElementById('msgInput');
         const text = input.value.trim();
         if (!text) return;
-        const u = getCurrentProfile();
-        const author = u.handle;
+        const u = getLocalUser();
+        const author = getUserHandle(u);
         if (supabaseClient && cloudUser) {
           const { error } = await supabaseClient.from('messages').insert({ user_id:cloudUser.id, author, text });
           if (error) { showToast('Erreur envoi message'); return; }
@@ -850,27 +833,14 @@
       const id = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
       const file = fileInput.files && fileInput.files[0];
 
-      if (file && file.size > MAX_VIDEO_BYTES) {
-        const mb = (file.size / (1024 * 1024)).toFixed(1);
-        const msg = `Fichier trop volumineux (${mb} Mo). Choisis un clip plus léger (max 50 Mo).`;
-        setPublishError(msg);
-        showToast(msg);
-        return;
-      }
-
       publishSubmitBtn.disabled = true;
-      publishSubmitBtn.textContent = file ? 'Upload vidéo (Storage)...' : 'Publication en cours...';
-
-      let savedBlobLocally = false;
-      let uploadedPath = null;
+      publishSubmitBtn.textContent = 'Publication en cours...';
 
       try {
         let videoPath = null;
         let videoUrl = null;
 
-        if (file) {
-          await saveVideoBlob(id, file).then(() => { savedBlobLocally = true; }).catch(() => {});
-        }
+        if (file) await saveVideoBlob(id, file).catch(() => {});
 
         if (supabaseClient && cloudUser) {
           if (file) {
@@ -885,19 +855,14 @@
               'Upload vidéo'
             );
             if (upErr) {
-              if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
               const msg = 'Upload vidéo impossible : ' + upErr.message;
               setPublishError(msg);
               showToast(msg);
               return;
             }
-            uploadedPath = videoPath;
             const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
             videoUrl = pub?.publicUrl || null;
           }
-
-          publishSubmitBtn.textContent = 'Enregistrement (base)...';
-
           const { error: insErr } = await withTimeout(
             supabaseClient.from('posts').insert({
               id,
@@ -916,8 +881,6 @@
             'Insertion base'
           );
           if (insErr) {
-            if (uploadedPath) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
-            if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
             const msg = 'Publication cloud impossible : ' + insErr.message;
             setPublishError(msg);
             showToast(msg);
@@ -936,8 +899,6 @@
         showToast('Publication en ligne');
         await switchTab('home');
       } catch (err) {
-        if (uploadedPath && supabaseClient) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
-        if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
         const msg = 'Erreur publication : ' + (err && err.message ? err.message : String(err));
         setPublishError(msg);
         showToast(msg);
