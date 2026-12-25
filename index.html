@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -418,15 +419,19 @@
     }
 
     async function refreshPosts() {
+      const fallback = getLocalPosts();
       if (supabaseClient && cloudUser) {
         try {
-          postsCache = await fetchCloudPosts();
-          return;
+          const cloudPosts = await fetchCloudPosts();
+          if (Array.isArray(cloudPosts) && cloudPosts.length > 0) {
+            postsCache = cloudPosts;
+            return;
+          }
         } catch (err) {
           console.warn('Fallback local posts:', err);
         }
       }
-      postsCache = getLocalPosts();
+      postsCache = fallback.length ? fallback : getDefaultPosts();
     }
 
     function scrollToHashPost(showNotFound = false) {
@@ -482,6 +487,10 @@
     }
 
     async function renderFeed() {
+      if (!Array.isArray(postsCache) || !postsCache.length) {
+        postsCache = getDefaultPosts();
+      }
+
       activeBlobUrls.forEach((url) => URL.revokeObjectURL(url));
       activeBlobUrls.clear();
 
