@@ -89,16 +89,6 @@
       padding:13px 16px;
       font-weight:700;
     }
-    .ghost-btn {
-      width:100%;
-      margin-top:10px;
-      background:#1f1f1f;
-      color:#fff;
-      border:1px solid #3a3a3a;
-      border-radius:10px;
-      padding:11px 14px;
-      font-weight:600;
-    }
     .switch-account { margin-top:16px; text-align:center; color:#ff5b68; font-size:14px; user-select:none; }
     .notice {
       display:none;
@@ -362,4 +352,973 @@
         <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
       </symbol>
       <symbol id="ic-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 10
+        <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
+      </symbol>
+      <symbol id="ic-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </symbol>
+      <symbol id="ic-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <section id="signupScreen">
+    <div class="signup-box">
+      <h1>Chat<span>Book</span></h1>
+      <p class="subtitle">Connecte-toi au monde.</p>
+      <div id="authModeBadge" class="cloud-pill local">Chargement...</div>
+      <div id="notice" class="notice" role="alert"></div>
+
+      <form id="signupForm">
+        <input id="firstName" class="field" type="text" placeholder="Prénom" required>
+        <input id="lastName" class="field" type="text" placeholder="Nom de famille" required>
+        <input id="email" class="field" type="email" placeholder="Adresse e-mail" required>
+        <div class="password-wrapper">
+          <input id="password" class="field" type="password" placeholder="Mot de passe (6 caractères minimum)" minlength="6" required>
+          <button type="button" id="togglePassword" class="eye-button" aria-label="Afficher le mot de passe">👁️</button>
+        </div>
+        <button id="submitAuthBtn" class="primary" type="submit">Créer mon compte</button>
+      </form>
+
+      <div id="toggleAuthModeBtn" class="switch-account" role="button" tabindex="0">J'ai déjà un compte — Se connecter</div>
+      <p class="disclaimer">Si Supabase Auth exige une confirmation e-mail, vérifie ta boîte mail (ou désactive Confirm email dans Supabase Auth pour les tests).</p>
+    </div>
+  </section>
+
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="brand">Chat<span>Book</span></div>
+      <div class="top-actions">
+        <button type="button" class="cloud-dot-btn" id="cloudBadge" title="Statut de connexion">Local</button>
+        <button type="button" class="icon-pill" id="topSearchBtn" aria-label="Rechercher">
+          <svg width="21" height="21"><use href="#ic-search"/></svg>
+        </button>
+        <button type="button" class="icon-pill" id="topSoundBtn" aria-label="Basculer le son du feed">
+          <svg id="topSoundSvg" width="22" height="22"><use href="#ic-mute"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="homeFeed" class="feed-stage"></main>
+    <section id="discoverPage" class="page-panel hidden"></section>
+    <section id="messagesPage" class="page-panel hidden"></section>
+    <section id="profilePage" class="page-panel hidden"></section>
+
+    <div id="commentsSheet" class="sheet-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-head">
+          <strong>Commentaires</strong>
+          <button type="button" class="secondary" id="closeComments">✕</button>
+        </div>
+        <div id="commentsList"></div>
+        <form id="commentForm" class="comment-form">
+          <input id="commentInput" type="text" placeholder="Ajouter un commentaire..." required>
+          <button type="submit" class="primary" style="width:auto;padding:10px 16px;">Envoyer</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="publishSheet" class="sheet-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-head">
+          <strong>Nouvelle vidéo / publication</strong>
+          <button type="button" class="secondary" id="closePublish">✕</button>
+        </div>
+        <div id="publishError" class="publish-error" role="alert"></div>
+        <form id="publishForm">
+          <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
+          <input id="publishVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
+          <button id="publishSubmitBtn" type="submit" class="primary">Publier</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <nav class="bottom-nav" aria-label="Navigation principale">
+      <button type="button" class="nav-item active" data-tab="home"><svg width="22" height="22"><use href="#ic-home"/></svg><small>Accueil</small></button>
+      <button type="button" class="nav-item" data-tab="discover"><svg width="22" height="22"><use href="#ic-search"/></svg><small>Découvrir</small></button>
+      <button type="button" class="publish-btn" id="openPublishBtn" aria-label="Publier"><span class="publish-pill">+</span></button>
+      <button type="button" class="nav-item" data-tab="messages"><svg width="22" height="22"><use href="#ic-msg"/></svg><small>Messages</small></button>
+      <button type="button" class="nav-item" data-tab="profile"><svg width="22" height="22"><use href="#ic-user"/></svg><small>Profil</small></button>
+    </nav>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://ytvbsdravuqujslmexxg.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_JeorWp0hbHo2DFKjHCJlEA_J6Uk9KYy';
+    const UPLOAD_TIMEOUT_MS = 180000;
+    const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+    const USER_KEY = 'chatbook_user_v2';
+    const POSTS_KEY = 'chatbook_posts_v2';
+    const MSGS_KEY = 'chatbook_msgs_v1';
+    const DB_NAME = 'chatbook_videos_db';
+    const DB_STORE = 'videos';
+    const activeBlobUrls = new Map();
+
+    const FLOWER_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1400'%3E%3Cdefs%3E%3CradialGradient id='bg' cx='50%25' cy='46%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%235a732a'/%3E%3Cstop offset='65%25' stop-color='%23233312'/%3E%3Cstop offset='100%25' stop-color='%230c0e08'/%3E%3C/radialGradient%3E%3CradialGradient id='petal' cx='45%25' cy='35%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a4d'/%3E%3Cstop offset='55%25' stop-color='%23e11d2a'/%3E%3Cstop offset='100%25' stop-color='%23780912'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='800' height='1400' fill='url(%23bg)'/%3E%3Cellipse cx='330' cy='690' rx='165' ry='250' transform='rotate(-22 330 690)' fill='url(%23petal)'/%3E%3Cellipse cx='490' cy='680' rx='165' ry='245' transform='rotate(24 490 680)' fill='url(%23petal)'/%3E%3Cellipse cx='410' cy='730' rx='175' ry='220' fill='url(%23petal)'/%3E%3Cpath d='M405 640 C395 540 370 490 350 470 M415 645 C430 545 460 500 485 480 M410 650 C412 560 415 510 418 475' stroke='%23ffd426' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E")`;
+    const DEFAULT_GRADIENT_BG = 'linear-gradient(160deg,#3b0d18 0%,#141414 55%,#050505 100%)';
+
+    const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    const signupScreen = document.getElementById('signupScreen');
+    const app = document.getElementById('app');
+    const notice = document.getElementById('notice');
+    const authModeBadge = document.getElementById('authModeBadge');
+    const cloudBadge = document.getElementById('cloudBadge');
+    const homeFeed = document.getElementById('homeFeed');
+    const commentsSheet = document.getElementById('commentsSheet');
+    const publishSheet = document.getElementById('publishSheet');
+    const publishErrorEl = document.getElementById('publishError');
+    const publishSubmitBtn = document.getElementById('publishSubmitBtn');
+    const commentsList = document.getElementById('commentsList');
+    const toastEl = document.getElementById('toast');
+    const topSoundBtn = document.getElementById('topSoundBtn');
+    const topSoundSvg = document.getElementById('topSoundSvg');
+    const topSearchBtn = document.getElementById('topSearchBtn');
+
+    let isLoginMode = false;
+    let cloudUser = null;
+    let postsCache = [];
+    let activePostId = null;
+    let soundOn = false;
+    let searchQuery = '';
+    let showAllInProfile = false;
+    let videoObserver = null;
+    let toastTimer = null;
+    let pendingHashHandled = false;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+    }
+    function setPublishError(msg) {
+      if (!msg) { publishErrorEl.textContent = ''; publishErrorEl.classList.remove('show'); return; }
+      publishErrorEl.textContent = msg;
+      publishErrorEl.classList.add('show');
+    }
+    function esc(str) {
+      const d = document.createElement('div');
+      d.textContent = str == null ? '' : String(str);
+      return d.innerHTML;
+    }
+    function safeBg(bg) {
+      if (typeof bg !== 'string') return FLOWER_BG;
+      const trimmed = bg.trim();
+      if (trimmed.startsWith('url("data:image/svg+xml,') || trimmed.startsWith('linear-gradient(')) return trimmed;
+      return FLOWER_BG;
+    }
+    function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
+    function clearNotice() { notice.textContent = ''; notice.classList.remove('show'); }
+    function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
+
+    function getLocalUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
+    function getUserHandle(u) {
+      if (!u) return '@moi';
+      if (u.handle) return u.handle;
+      const raw = `${u.firstName || ''}_${u.lastName || ''}`.toLowerCase().replace(/[^a-z0-9_]/g, '');
+      return '@' + (raw || 'utilisateur');
+    }
+
+    function getDefaultPosts() {
+      return [
+        { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, followed:false, commentDisplay:128, comments:[{ author:'Clara', text:'Trop beau rendu !' }] },
+        { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:DEFAULT_GRADIENT_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, followed:false, commentDisplay:0, comments:[] }
+      ];
+    }
+
+    function getLocalPosts() {
+      try { const p = JSON.parse(localStorage.getItem(POSTS_KEY)); if (Array.isArray(p) && p.length) return p; } catch {}
+      return getDefaultPosts();
+    }
+    function saveLocalPosts(posts) { localStorage.setItem(POSTS_KEY, JSON.stringify(posts)); }
+    function getLocalMessages() {
+      try { const m = JSON.parse(localStorage.getItem(MSGS_KEY)); if (Array.isArray(m) && m.length) return m; } catch {}
+      return [{ author:'@chatbook_officiel', text:'Bienvenue sur ChatBook !' }];
+    }
+    function saveLocalMessages(m) { localStorage.setItem(MSGS_KEY, JSON.stringify(m)); }
+
+    function updateBadges() {
+      if (!supabaseClient) {
+        authModeBadge.textContent = 'Mode démo local';
+        authModeBadge.classList.add('local');
+        cloudBadge.textContent = 'Local';
+        return;
+      }
+      authModeBadge.textContent = 'Supabase prêt';
+      authModeBadge.classList.remove('local');
+      cloudBadge.textContent = cloudUser ? 'Cloud' : 'Supabase';
+    }
+
+    function openVideoDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function saveVideoBlob(id, file) {
+      const db = await openVideoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(file, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async function getVideoBlob(id) {
+      const db = await openVideoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readonly');
+        const req = tx.objectStore(DB_STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function deleteVideoBlob(id) {
+      const db = await openVideoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async function clearVideoDb() {
+      const db = await openVideoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function withTimeout(promise, ms, label) {
+      let timer;
+      const timeoutPromise = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} : délai dépassé (${Math.round(ms / 1000)} s)`)), ms);
+      });
+      return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+    }
+
+    async function uploadVideoWithProgress(videoPath, file, onProgress) {
+      const sessionRes = await supabaseClient.auth.getSession();
+      const accessToken = sessionRes?.data?.session?.access_token;
+      if (!accessToken) throw new Error('Session Supabase expirée, reconnecte-toi.');
+
+      const encodedPath = videoPath.split('/').map(encodeURIComponent).join('/');
+      const url = `${SUPABASE_URL}/storage/v1/object/videos/${encodedPath}`;
+      const contentType = file.type || 'video/mp4';
+
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url, true);
+        xhr.timeout = UPLOAD_TIMEOUT_MS;
+        xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+        xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+        xhr.setRequestHeader('Content-Type', contentType);
+        xhr.setRequestHeader('x-upsert', 'false');
+
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && typeof onProgress === 'function') {
+            onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+          }
+        };
+        xhr.ontimeout = () => reject(new Error(`Upload vidéo : délai dépassé (${Math.round(UPLOAD_TIMEOUT_MS / 1000)} s)`));
+        xhr.onerror = () => reject(new Error('Upload vidéo : erreur réseau ou CORS (vérifie la taille/bucket videos).'));
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            if (typeof onProgress === 'function') onProgress(100);
+            resolve();
+            return;
+          }
+          let detail = `HTTP ${xhr.status}`;
+          try {
+            const parsed = JSON.parse(xhr.responseText || '{}');
+            detail = parsed.message || parsed.error || detail;
+          } catch {}
+          reject(new Error(detail));
+        };
+        xhr.send(file);
+      });
+    }
+
+    function syncSoundUI() {
+      topSoundSvg.innerHTML = `<use href="#ic-${soundOn ? 'sound' : 'mute'}"/>`;
+      homeFeed.querySelectorAll('.reel').forEach((reel) => {
+        const hasVideo = Boolean(reel.querySelector('video.reel-bg'));
+        const useEl = reel.querySelector('[data-action="sound"] use');
+        const label = reel.querySelector('[data-action="sound"] span:last-child');
+        if (!useEl || !label) return;
+        if (hasVideo) {
+          useEl.setAttribute('href', soundOn ? '#ic-sound' : '#ic-mute');
+          label.textContent = soundOn ? 'Actif' : 'Coupé';
+        } else {
+          useEl.setAttribute('href', '#ic-note');
+          label.textContent = 'Son';
+        }
+      });
+    }
+
+    function flashPlaybackBadge(reel, text) {
+      const badge = reel.querySelector('.playback-badge');
+      if (!badge) return;
+      badge.textContent = text;
+      badge.classList.add('flash');
+      clearTimeout(badge._flashTimer);
+      badge._flashTimer = setTimeout(() => badge.classList.remove('flash'), 750);
+    }
+
+    function syncReelPlaybackState(video) {
+      const reel = video.closest('.reel');
+      if (!reel) return;
+      const badge = reel.querySelector('.playback-badge');
+      if (video.paused) { reel.classList.add('is-paused'); if (badge) badge.textContent = '⏸ Pause'; }
+      else { reel.classList.remove('is-paused'); if (badge) badge.textContent = '▶ Lecture'; }
+    }
+
+    function toggleSoundGlobal(preferredReel = null) {
+      const videos = homeFeed.querySelectorAll('video.reel-bg');
+      if (!videos.length) {
+        const post = preferredReel ? postsCache.find((p) => p.id === preferredReel.dataset.id) : null;
+        showToast(post ? `Son : ${post.sound}` : 'Aucune vidéo dans le feed');
+        return;
+      }
+      soundOn = !soundOn;
+      videos.forEach((v) => { v.muted = !soundOn; });
+      syncSoundUI();
+      showToast(soundOn ? 'Son activé' : 'Son coupé');
+    }
+
+    async function fetchCloudPosts() {
+      const { data: posts, error } = await supabaseClient
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+
+      const { data: comments } = await supabaseClient
+        .from('comments')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      const commentsByPost = new Map();
+      (comments || []).forEach((c) => {
+        if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
+        commentsByPost.get(c.post_id).push({ author: c.author, text: c.text });
+      });
+
+      const localPosts = getLocalPosts();
+      const localMap = new Map(localPosts.map((p) => [p.id, p]));
+
+      return (posts || []).map((row) => {
+        const local = localMap.get(row.id);
+        const list = commentsByPost.get(row.id) || [];
+        return {
+          id: row.id,
+          userId: row.user_id,
+          handle: row.handle,
+          initial: row.initial || 'U',
+          caption: row.caption,
+          sound: row.sound || 'Son original · ChatBook',
+          bg: safeBg(row.bg),
+          hasVideo: Boolean(row.has_video),
+          videoPath: row.video_path || null,
+          videoUrl: row.video_url || null,
+          likes: Number(row.likes_count || 0),
+          liked: Boolean(local && local.liked),
+          followed: Boolean(local && local.followed),
+          commentDisplay: list.length,
+          comments: list
+        };
+      });
+    }
+
+    async function refreshPosts() {
+      const fallback = getLocalPosts();
+      if (supabaseClient && cloudUser) {
+        try {
+          const cloudPosts = await fetchCloudPosts();
+          if (Array.isArray(cloudPosts) && cloudPosts.length > 0) {
+            postsCache = cloudPosts;
+            return;
+          }
+        } catch (err) {
+          console.warn('Fallback local posts:', err);
+        }
+      }
+      postsCache = fallback.length ? fallback : getDefaultPosts();
+    }
+
+    function scrollToHashPost(showNotFound = false) {
+      const match = location.hash.match(/^#post=(.+)$/);
+      if (!match) return;
+      const targetId = decodeURIComponent(match[1]);
+      const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(targetId)}"]`);
+      if (!reel) { if (showNotFound) showToast('Publication introuvable dans ce feed'); return; }
+      reel.scrollIntoView({ behavior:'smooth', block:'start' });
+      const video = reel.querySelector('video.reel-bg');
+      if (video) { delete video.dataset.manualPause; video.muted = !soundOn; video.play().catch(() => {}); }
+    }
+
+    function toggleVideoPlayback(video) {
+      if (!video) return;
+      const reel = video.closest('.reel');
+      if (video.paused) {
+        delete video.dataset.manualPause;
+        video.muted = !soundOn;
+        video.play().then(() => { syncReelPlaybackState(video); if (reel) flashPlaybackBadge(reel, '▶ Lecture'); }).catch(() => syncReelPlaybackState(video));
+      } else {
+        video.dataset.manualPause = '1';
+        video.pause();
+        syncReelPlaybackState(video);
+        if (reel) flashPlaybackBadge(reel, '⏸ Pause');
+      }
+    }
+
+    function setupVideoObserver() {
+      if (videoObserver) videoObserver.disconnect();
+      const videos = homeFeed.querySelectorAll('video.reel-bg');
+      if (!videos.length) return;
+      videos.forEach((v) => {
+        v.addEventListener('play', () => syncReelPlaybackState(v));
+        v.addEventListener('pause', () => syncReelPlaybackState(v));
+        v.addEventListener('error', () => {
+          const reel = v.closest('.reel');
+          const bg = reel?.dataset.bg || DEFAULT_GRADIENT_BG;
+          const fallback = document.createElement('div');
+          fallback.className = 'reel-bg';
+          fallback.style.backgroundImage = bg;
+          v.replaceWith(fallback);
+          reel?.classList.remove('is-paused');
+        }, { once: true });
+      });
+      videoObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          const video = entry.target;
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            if (video.dataset.manualPause !== '1') {
+              video.muted = !soundOn;
+              video.play().then(() => syncReelPlaybackState(video)).catch(() => syncReelPlaybackState(video));
+            } else { syncReelPlaybackState(video); }
+          } else {
+            video.pause();
+            delete video.dataset.manualPause;
+            syncReelPlaybackState(video);
+          }
+        });
+      }, { root:homeFeed, threshold:[0.6] });
+      videos.forEach((v) => videoObserver.observe(v));
+    }
+
+    async function renderFeed() {
+      if (!Array.isArray(postsCache) || !postsCache.length) {
+        postsCache = getDefaultPosts();
+      }
+
+      activeBlobUrls.forEach((url) => URL.revokeObjectURL(url));
+      activeBlobUrls.clear();
+
+      const mediaList = await Promise.all(postsCache.map(async (p) => {
+        if (!p.hasVideo) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
+        let src = p.videoUrl || '';
+        if (!src) {
+          const blob = await getVideoBlob(p.id).catch(() => null);
+          if (blob) {
+            src = URL.createObjectURL(blob);
+            activeBlobUrls.set(p.id, src);
+          }
+        }
+        if (!src) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
+        return `<video class="reel-bg" src="${esc(src)}" loop playsinline preload="metadata" ${soundOn ? '' : 'muted'}></video>`;
+      }));
+
+      homeFeed.innerHTML = postsCache.map((p, i) => {
+        const commentCount = p.id === 'p1' && p.comments.length <= 1 ? (p.commentDisplay ?? 128) : p.comments.length;
+        return `
+          <article class="reel ${p.hasVideo ? 'is-paused' : ''}" data-id="${esc(p.id)}" data-bg="${esc(safeBg(p.bg))}">
+            ${mediaList[i]}
+            <div class="reel-vignette"></div>
+            ${p.hasVideo ? '<div class="playback-badge" aria-hidden="true">⏸ Pause</div>' : ''}
+            <div class="reel-actions">
+              <div class="avatar-wrap">
+                ${esc(p.initial)}
+                <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">${p.followed ? '✓' : '+'}</button>
+              </div>
+              <button type="button" class="action-btn" data-action="like">
+                <span class="action-icon" style="color:${p.liked ? '#ff2638' : '#ffffff'}"><svg width="30" height="30"><use href="#ic-heart"/></svg></span>
+                <span>${formatCount(p.likes)}</span>
+              </button>
+              <button type="button" class="action-btn" data-action="comment">
+                <span class="action-icon"><svg width="28" height="28"><use href="#ic-comment"/></svg></span>
+                <span>${commentCount}</span>
+              </button>
+              <button type="button" class="action-btn" data-action="share">
+                <span class="action-icon"><svg width="28" height="28"><use href="#ic-share"/></svg></span>
+                <span>Partager</span>
+              </button>
+              <button type="button" class="action-btn" data-action="sound">
+                <span class="action-icon"><svg width="28" height="28"><use href="#ic-${p.hasVideo ? (soundOn ? 'sound' : 'mute') : 'note'}"/></svg></span>
+                <span>${p.hasVideo ? (soundOn ? 'Actif' : 'Coupé') : 'Son'}</span>
+              </button>
+            </div>
+            <div class="reel-meta">
+              <div class="handle">${esc(p.handle)}</div>
+              <p class="caption">${esc(p.caption)}</p>
+              <div class="sound"><svg width="14" height="14"><use href="#ic-note"/></svg>${esc(p.sound)}</div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      setupVideoObserver();
+      syncSoundUI();
+      if (!pendingHashHandled) { pendingHashHandled = true; requestAnimationFrame(() => scrollToHashPost(true)); }
+    }
+
+    function renderDiscover() {
+      const q = searchQuery.trim().toLowerCase();
+      const posts = postsCache.filter((p) => !q || p.handle.toLowerCase().includes(q) || p.caption.toLowerCase().includes(q));
+      document.getElementById('discoverPage').innerHTML = `
+        <h2>Découvrir</h2>
+        <input id="discoverSearch" class="field" type="search" placeholder="Rechercher un compte ou une légende..." value="${esc(searchQuery)}">
+        ${posts.length ? posts.map((p) => `<div class="card"><strong>${esc(p.handle)}</strong><p>${esc(p.caption)}</p></div>`).join('') : '<div class="card">Aucun résultat.</div>'}
+      `;
+      const input = document.getElementById('discoverSearch');
+      input.oninput = () => { searchQuery = input.value; renderDiscover(); };
+    }
+
+    async function renderMessages() {
+      let msgs = getLocalMessages();
+      if (supabaseClient && cloudUser) {
+        const { data, error } = await supabaseClient.from('messages').select('*').order('created_at', { ascending:true });
+        if (!error && Array.isArray(data)) msgs = data.map((m) => ({ author:m.author, text:m.text }));
+      }
+      document.getElementById('messagesPage').innerHTML = `
+        <h2>Messages</h2>
+        ${msgs.map((m) => `<div class="card"><strong>${esc(m.author)}</strong><p>${esc(m.text)}</p></div>`).join('')}
+        <form id="msgForm" class="comment-form">
+          <input id="msgInput" type="text" placeholder="Écrire un message..." required>
+          <button type="submit" class="primary" style="width:auto;padding:10px 16px;">Envoyer</button>
+        </form>
+      `;
+      document.getElementById('msgForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('msgInput');
+        const text = input.value.trim();
+        if (!text) return;
+        const u = getCurrentProfile();
+        const author = u.handle;
+        if (supabaseClient && cloudUser) {
+          const { error } = await supabaseClient.from('messages').insert({ user_id:cloudUser.id, author, text });
+          if (error) { showToast('Erreur envoi message'); return; }
+        } else {
+          msgs.push({ author, text });
+          saveLocalMessages(msgs);
+        }
+        input.value = '';
+        renderMessages();
+      };
+    }
+
+    function getCurrentProfile() {
+      const local = getLocalUser();
+      if (cloudUser) {
+        const meta = cloudUser.user_metadata || {};
+        return {
+          firstName: meta.firstName || local?.firstName || 'Membre',
+          lastName: meta.lastName || local?.lastName || '',
+          email: cloudUser.email || '',
+          handle: meta.handle || getUserHandle(local || { firstName:cloudUser.email?.split('@')[0] || 'user' })
+        };
+      }
+      return local || { firstName:'Invité', lastName:'', email:'', handle:'@invite' };
+    }
+
+    async function deletePost(postId) {
+      const post = postsCache.find((p) => p.id === postId);
+      if (supabaseClient && cloudUser && post?.userId === cloudUser.id) {
+        const { error } = await supabaseClient.from('posts').delete().eq('id', postId).eq('user_id', cloudUser.id);
+        if (error) { showToast('Suppression cloud refusée'); return; }
+        if (post.videoPath) await supabaseClient.storage.from('videos').remove([post.videoPath]).catch(() => {});
+      } else {
+        saveLocalPosts(getLocalPosts().filter((p) => p.id !== postId));
+      }
+      await deleteVideoBlob(postId).catch(() => {});
+      const oldUrl = activeBlobUrls.get(postId);
+      if (oldUrl) { URL.revokeObjectURL(oldUrl); activeBlobUrls.delete(postId); }
+      await refreshPosts();
+      showToast('Publication supprimée');
+      renderProfile();
+    }
+
+    function renderProfile() {
+      const u = getCurrentProfile();
+      const handle = u.handle;
+      const myPosts = postsCache.filter((p) => (cloudUser && p.userId === cloudUser.id) || p.handle === handle);
+      const list = showAllInProfile ? postsCache : myPosts;
+      document.getElementById('profilePage').innerHTML = `
+        <div class="card">
+          <h2>${esc(u.firstName)} ${esc(u.lastName)}</h2>
+          <p style="color:#aaa;margin:4px 0;">${esc(handle)} · ${esc(u.email)}</p>
+          <p style="color:var(--muted);font-size:13px;margin:6px 0 0;">${myPosts.length} publication(s) à ton nom</p>
+          <div class="row-gap">
+            <button type="button" class="secondary" id="logoutBtn">Déconnexion</button>
+            <button type="button" class="secondary" id="resetDemoBtn">Réinitialiser local</button>
+          </div>
+        </div>
+        <div class="section-head">
+          <h3>${showAllInProfile ? 'Toutes les publications' : 'Mes publications'} (${list.length})</h3>
+          <button type="button" class="secondary" id="toggleProfileScope">${showAllInProfile ? 'Voir uniquement les miennes' : 'Voir tout'}</button>
+        </div>
+        ${list.length ? list.map((p) => `
+          <div class="card" data-post-id="${esc(p.id)}">
+            <div class="post-header">
+              <div>
+                <strong>${esc(p.handle)}</strong>
+                <div class="post-badge">${p.videoUrl ? 'Vidéo Supabase' : (p.hasVideo ? 'Vidéo locale' : 'Carte')} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
+              </div>
+              <button type="button" class="danger" data-delete-post="${esc(p.id)}">Supprimer</button>
+            </div>
+            <p style="margin:10px 0 4px;">${esc(p.caption)}</p>
+          </div>
+        `).join('') : '<div class="card" style="color:var(--muted);">Aucune publication ici. Clique sur <strong>+</strong> pour en créer une.</div>'}
+      `;
+      document.getElementById('logoutBtn').onclick = async () => {
+        if (supabaseClient && cloudUser) await supabaseClient.auth.signOut().catch(() => {});
+        cloudUser = null;
+        updateBadges();
+        app.classList.add('hidden');
+        signupScreen.classList.remove('hidden');
+      };
+      document.getElementById('resetDemoBtn').onclick = async () => {
+        localStorage.removeItem(POSTS_KEY);
+        localStorage.removeItem(MSGS_KEY);
+        await clearVideoDb().catch(() => {});
+        await refreshPosts();
+        showToast('Cache local réinitialisé');
+        renderProfile();
+      };
+      document.getElementById('toggleProfileScope').onclick = () => { showAllInProfile = !showAllInProfile; renderProfile(); };
+      document.querySelectorAll('[data-delete-post]').forEach((btn) => {
+        btn.onclick = async () => { if (!confirm('Supprimer définitivement cette publication ?')) return; await deletePost(btn.dataset.deletePost); };
+      });
+    }
+
+    async function switchTab(tab) {
+      document.querySelectorAll('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
+      homeFeed.classList.toggle('hidden', tab !== 'home');
+      topSoundBtn.classList.toggle('hidden', tab !== 'home');
+      topSearchBtn.classList.toggle('hidden', tab !== 'home');
+      document.getElementById('discoverPage').classList.toggle('hidden', tab !== 'discover');
+      document.getElementById('messagesPage').classList.toggle('hidden', tab !== 'messages');
+      document.getElementById('profilePage').classList.toggle('hidden', tab !== 'profile');
+      if (tab === 'home') {
+        await refreshPosts();
+        await renderFeed();
+      } else if (videoObserver) {
+        videoObserver.disconnect();
+        homeFeed.querySelectorAll('video.reel-bg').forEach((v) => { v.pause(); syncReelPlaybackState(v); });
+      }
+      if (tab === 'discover') renderDiscover();
+      if (tab === 'messages') await renderMessages();
+      if (tab === 'profile') renderProfile();
+    }
+
+    function openComments(postId) {
+      activePostId = postId;
+      const post = postsCache.find((p) => p.id === postId);
+      if (!post) return;
+      commentsList.innerHTML = post.comments.length
+        ? post.comments.map((c) => `<div class="comment-item"><strong>${esc(c.author)} :</strong> ${esc(c.text)}</div>`).join('')
+        : '<p style="color:#999">Aucun commentaire pour le moment.</p>';
+      commentsSheet.classList.remove('hidden');
+    }
+
+    async function sharePost(post) {
+      const shareUrl = `${location.origin}${location.pathname}#post=${encodeURIComponent(post.id)}`;
+      if (navigator.share) { try { await navigator.share({ title:'ChatBook', text:post.caption, url:shareUrl }); return; } catch (err) { if (err && err.name === 'AbortError') return; } }
+      try { await navigator.clipboard.writeText(shareUrl); showToast('Lien copié !'); }
+      catch { const tmp = document.createElement('input'); tmp.value = shareUrl; document.body.appendChild(tmp); tmp.select(); document.execCommand('copy'); tmp.remove(); showToast('Lien copié !'); }
+    }
+
+    function syncAuthFormMode() {
+      const first = document.getElementById('firstName');
+      const last = document.getElementById('lastName');
+      const btn = document.getElementById('submitAuthBtn');
+      const toggle = document.getElementById('toggleAuthModeBtn');
+      first.classList.toggle('hidden', isLoginMode);
+      last.classList.toggle('hidden', isLoginMode);
+      first.required = !isLoginMode;
+      last.required = !isLoginMode;
+      btn.textContent = isLoginMode ? 'Se connecter' : 'Créer mon compte';
+      toggle.textContent = isLoginMode ? "Pas encore de compte — S'inscrire" : "J'ai déjà un compte — Se connecter";
+    }
+
+    async function enterApp() {
+      clearNotice();
+      updateBadges();
+      signupScreen.classList.add('hidden');
+      app.classList.remove('hidden');
+      await switchTab('home');
+    }
+
+    topSearchBtn.addEventListener('click', () => switchTab('discover'));
+    topSoundBtn.addEventListener('click', () => toggleSoundGlobal());
+    window.addEventListener('hashchange', async () => { if (!app.classList.contains('hidden')) { await switchTab('home'); requestAnimationFrame(() => scrollToHashPost(true)); } });
+
+    const toggleAuthBtn = document.getElementById('toggleAuthModeBtn');
+    const toggleAuthAction = () => { isLoginMode = !isLoginMode; clearNotice(); syncAuthFormMode(); };
+    toggleAuthBtn.addEventListener('click', toggleAuthAction);
+    toggleAuthBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAuthAction(); }
+    });
+    document.getElementById('togglePassword').addEventListener('click', () => { const input = document.getElementById('password'); input.type = input.type === 'password' ? 'text' : 'password'; });
+
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearNotice();
+      const firstName = document.getElementById('firstName').value.trim();
+      const lastName = document.getElementById('lastName').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const handle = getUserHandle({ firstName, lastName });
+
+      if (supabaseClient) {
+        if (isLoginMode) {
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) return showNotice(error.message);
+          cloudUser = data.user;
+          await enterApp();
+          return;
+        } else {
+          const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { data: { firstName, lastName, handle } }
+          });
+          if (error) return showNotice(error.message);
+          localStorage.setItem(USER_KEY, JSON.stringify({ firstName, lastName, email, handle }));
+          if (!data.session) {
+            return showNotice('Compte créé ! Vérifie ta boîte mail pour confirmer, puis connecte-toi.');
+          }
+          cloudUser = data.user;
+          await enterApp();
+          return;
+        }
+      }
+
+      localStorage.setItem(USER_KEY, JSON.stringify({ firstName, lastName, email, handle }));
+      await enterApp();
+    });
+
+    homeFeed.addEventListener('click', async (e) => {
+      const reel = e.target.closest('.reel');
+      if (!reel) return;
+      const el = e.target.closest('[data-action]');
+      if (!el) { toggleVideoPlayback(reel.querySelector('video.reel-bg')); return; }
+      const post = postsCache.find((p) => p.id === reel.dataset.id);
+      if (!post) return;
+      const action = el.dataset.action;
+
+      if (action === 'like') {
+        post.liked = !post.liked;
+        post.likes = Math.max(0, post.likes + (post.liked ? 1 : -1));
+        const localPosts = getLocalPosts();
+        const found = localPosts.find((p) => p.id === post.id);
+        if (found) { found.liked = post.liked; found.likes = post.likes; saveLocalPosts(localPosts); }
+        if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
+          await supabaseClient.from('posts').update({ likes_count:post.likes }).eq('id', post.id).catch(() => {});
+        }
+        el.querySelector('.action-icon').style.color = post.liked ? '#ff2638' : '#ffffff';
+        el.querySelector('span:last-child').textContent = formatCount(post.likes);
+      } else if (action === 'follow') {
+        post.followed = !post.followed;
+        el.classList.toggle('followed', post.followed);
+        el.textContent = post.followed ? '✓' : '+';
+      } else if (action === 'comment') {
+        openComments(post.id);
+      } else if (action === 'share') {
+        await sharePost(post);
+      } else if (action === 'sound') {
+        toggleSoundGlobal(reel);
+      }
+    });
+
+    document.getElementById('closeComments').onclick = () => commentsSheet.classList.add('hidden');
+    document.getElementById('commentForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('commentInput');
+      const text = input.value.trim();
+      if (!text || !activePostId) return;
+      const post = postsCache.find((p) => p.id === activePostId);
+      if (!post) return;
+      const u = getCurrentProfile();
+      const author = u.firstName || 'Utilisateur';
+
+      if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
+        const { error } = await supabaseClient.from('comments').insert({ post_id:post.id, user_id:cloudUser.id, author, text });
+        if (error) { showToast('Erreur commentaire'); return; }
+        await refreshPosts();
+      } else {
+        post.comments.push({ author, text });
+        post.commentDisplay = (post.commentDisplay ?? post.comments.length) + 1;
+      }
+      input.value = '';
+      openComments(activePostId);
+      const updated = postsCache.find((p) => p.id === activePostId);
+      const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(activePostId)}"]`);
+      const countEl = reel?.querySelector('[data-action="comment"] span:last-child');
+      if (countEl && updated) countEl.textContent = String(updated.commentDisplay ?? updated.comments.length);
+    });
+
+    document.getElementById('openPublishBtn').onclick = () => {
+      setPublishError('');
+      publishSheet.classList.remove('hidden');
+    };
+    document.getElementById('closePublish').onclick = () => publishSheet.classList.add('hidden');
+
+    document.getElementById('publishForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setPublishError('');
+      const textarea = document.getElementById('publishText');
+      const fileInput = document.getElementById('publishVideo');
+      const text = textarea.value.trim();
+      if (!text) return;
+
+      const u = getCurrentProfile();
+      const id = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      const file = fileInput.files && fileInput.files[0];
+
+      if (file && file.size > MAX_VIDEO_BYTES) {
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        const msg = `Fichier trop volumineux (${mb} Mo). Choisis un clip plus léger (max 50 Mo).`;
+        setPublishError(msg);
+        showToast(msg);
+        return;
+      }
+
+      publishSubmitBtn.disabled = true;
+      publishSubmitBtn.textContent = file ? 'Upload vidéo (0%)...' : 'Publication en cours...';
+
+      let savedBlobLocally = false;
+      let uploadedPath = null;
+
+      try {
+        let videoPath = null;
+        let videoUrl = null;
+
+        if (file) {
+          await saveVideoBlob(id, file).then(() => { savedBlobLocally = true; }).catch(() => {});
+        }
+
+        if (supabaseClient && cloudUser) {
+          if (file) {
+            const rawExt = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const ext = rawExt || 'mp4';
+            videoPath = `${cloudUser.id}/${id}.${ext}`;
+            try {
+              await uploadVideoWithProgress(videoPath, file, (pct) => {
+                publishSubmitBtn.textContent = `Upload vidéo (${pct}%)...`;
+              });
+            } catch (upErr) {
+              if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
+              const msg = 'Upload vidéo impossible : ' + (upErr?.message || String(upErr));
+              setPublishError(msg);
+              showToast(msg);
+              return;
+            }
+            uploadedPath = videoPath;
+            const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
+            videoUrl = pub?.publicUrl || null;
+          }
+
+          publishSubmitBtn.textContent = 'Enregistrement (base)...';
+
+          const { error: insErr } = await withTimeout(
+            supabaseClient.from('posts').insert({
+              id,
+              user_id: cloudUser.id,
+              handle: u.handle,
+              initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
+              caption: text,
+              sound: file ? file.name : 'Son original · ChatBook',
+              bg: FLOWER_BG,
+              has_video: Boolean(file),
+              video_path: videoPath,
+              video_url: videoUrl,
+              likes_count: 0
+            }),
+            UPLOAD_TIMEOUT_MS,
+            'Insertion base'
+          );
+          if (insErr) {
+            if (uploadedPath) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
+            if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
+            const msg = 'Publication cloud impossible : ' + insErr.message;
+            setPublishError(msg);
+            showToast(msg);
+            return;
+          }
+        } else {
+          const localPosts = getLocalPosts();
+          localPosts.unshift({ id, userId:null, handle:u.handle, initial:(u.firstName || 'U').slice(0, 1).toUpperCase(), caption:text, sound:file ? file.name : 'Son original · ChatBook', bg:FLOWER_BG, hasVideo:Boolean(file), videoPath:null, videoUrl:null, likes:0, liked:false, followed:false, commentDisplay:0, comments:[] });
+          saveLocalPosts(localPosts);
+        }
+
+        textarea.value = '';
+        fileInput.value = '';
+        setPublishError('');
+        publishSheet.classList.add('hidden');
+        showToast('Publication en ligne');
+        await switchTab('home');
+      } catch (err) {
+        if (uploadedPath && supabaseClient) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
+        if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
+        const msg = 'Erreur publication : ' + (err && err.message ? err.message : String(err));
+        setPublishError(msg);
+        showToast(msg);
+      } finally {
+        publishSubmitBtn.disabled = false;
+        publishSubmitBtn.textContent = 'Publier';
+      }
+    });
+
+    document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+    (async () => {
+      syncAuthFormMode();
+      updateBadges();
+      if (supabaseClient) {
+        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+          cloudUser = session?.user || null;
+          updateBadges();
+          if (cloudUser && !signupScreen.classList.contains('hidden')) {
+            await enterApp();
+          }
+        });
+        try {
+          const { data } = await supabaseClient.auth.getSession();
+          if (data?.session?.user) {
+            cloudUser = data.session.user;
+            updateBadges();
+            await enterApp();
+          }
+        } catch (err) {
+          console.warn('Session Supabase indisponible :', err);
+          showNotice('Connexion Supabase indisponible — vérifie ta console ou réessaie.');
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
