@@ -1145,11 +1145,40 @@
       if (!post) return;
       const action = el.dataset.action;
 
-      if (action === 'like') {
-        post.liked = !post.liked;
-        post.likes = Math.max(0, post.likes + (post.liked ? 1 : -1));
-        const localPosts = getLocalPosts();
-        const found = localPosts.find((p) => p.id === post.id);
+     if (action === 'like') {
+  const prevLiked = post.liked;
+  const prevLikes = post.likes;
+  post.liked = !post.liked;
+  post.likes = Math.max(0, post.likes + (post.liked ? 1 : -1));
+
+  const iconWrap = el.querySelector('.action-icon');
+  const countLabel = el.querySelector('span:last-child');
+  if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+  if (countLabel) countLabel.textContent = formatCount(post.likes);
+
+  const localPosts = getLocalPosts();
+  const found = localPosts.find((p) => p.id === post.id);
+  if (found) {
+    found.liked = post.liked;
+    found.likes = post.likes;
+    saveLocalPosts(localPosts);
+  }
+
+  if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
+    const { error } = await supabaseClient
+      .from('posts')
+      .update({ likes_count: post.likes })
+      .eq('id', post.id);
+
+    if (error) {
+      post.liked = prevLiked;
+      post.likes = prevLikes;
+      if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+      if (countLabel) countLabel.textContent = formatCount(post.likes);
+      showToast('Like non enregistré (droits Supabase)');
+    }
+  }
+}
         if (found) { found.liked = post.liked; found.likes = post.likes; saveLocalPosts(localPosts); }
         if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
           await supabaseClient.from('posts').update({ likes_count:post.likes }).eq('id', post.id).catch(() => {});
