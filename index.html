@@ -284,11 +284,13 @@
     .section-head h3 { margin:0; font-size:17px; }
 
     .sheet-backdrop { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.72); display:grid; align-items:end; }
-    .sheet { background:#161616; border-top:1px solid #333; border-radius:20px 20px 0 0; padding:18px; max-height:75dvh; overflow-y:auto; }
+    .sheet { background:#161616; border-top:1px solid #333; border-radius:20px 20px 0 0; padding:18px; max-height:82dvh; overflow-y:auto; }
     .sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
-    .sheet textarea { width:100%; min-height:95px; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:10px; padding:12px; margin-bottom:12px; resize:vertical; }
+    .sheet textarea { width:100%; min-height:85px; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:10px; padding:12px; margin-bottom:12px; resize:vertical; }
     .publish-error { display:none; padding:10px 12px; border-radius:10px; background:#3b171d; color:#ffc5ca; margin-bottom:12px; font-size:13px; word-break:break-word; }
     .publish-error.show { display:block; }
+    .media-preview { margin-bottom:12px; border-radius:12px; overflow:hidden; border:1px solid #2d2d2d; background:#0a0a0a; }
+    .media-preview img, .media-preview video { display:block; width:100%; max-height:220px; object-fit:contain; }
     .comment-item { padding:10px 0; border-bottom:1px solid #262626; font-size:14px; }
     .comment-form { display:flex; gap:8px; margin-top:12px; }
     .comment-form input { flex:1; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:20px; padding:10px 14px; }
@@ -422,14 +424,18 @@
     <div id="publishSheet" class="sheet-backdrop hidden">
       <div class="sheet">
         <div class="sheet-head">
-          <strong>Nouvelle vidéo / publication</strong>
+          <strong>Nouvelle photo / vidéo</strong>
           <button type="button" class="secondary" id="closePublish">✕</button>
         </div>
         <div id="publishError" class="publish-error" role="alert"></div>
         <form id="publishForm">
           <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
-          <input id="publishVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
-          <button id="publishSubmitBtn" type="submit" class="primary">Publier</button>
+          <input id="publishMedia" type="file" accept="video/mp4,video/webm,video/quicktime,video/*,image/jpeg,image/png,image/webp,image/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
+          <div id="mediaPreview" class="media-preview hidden"></div>
+          <div class="row-gap" style="margin-top:0;">
+            <button id="publishSubmitBtn" type="submit" class="primary" style="flex:1;">Publier</button>
+            <button id="cancelUploadBtn" type="button" class="secondary hidden">Annuler</button>
+          </div>
         </form>
       </div>
     </div>
@@ -451,6 +457,8 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_JeorWp0hbHo2DFKjHCJlEA_J6Uk9KYy';
     const UPLOAD_TIMEOUT_MS = 180000;
     const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+    const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+    const STORAGE_BUCKET = 'videos';
 
     const USER_KEY = 'chatbook_user_v2';
     const POSTS_KEY = 'chatbook_posts_v2';
@@ -476,6 +484,8 @@
     const publishSheet = document.getElementById('publishSheet');
     const publishErrorEl = document.getElementById('publishError');
     const publishSubmitBtn = document.getElementById('publishSubmitBtn');
+    const cancelUploadBtn = document.getElementById('cancelUploadBtn');
+    const mediaPreviewEl = document.getElementById('mediaPreview');
     const commentsList = document.getElementById('commentsList');
     const toastEl = document.getElementById('toast');
     const topSoundBtn = document.getElementById('topSoundBtn');
@@ -492,12 +502,14 @@
     let videoObserver = null;
     let toastTimer = null;
     let pendingHashHandled = false;
+    let currentXhr = null;
+    let previewUrl = null;
 
     function showToast(msg) {
       toastEl.textContent = msg;
       toastEl.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3600);
     }
     function setPublishError(msg) {
       if (!msg) { publishErrorEl.textContent = ''; publishErrorEl.classList.remove('show'); return; }
@@ -529,8 +541,8 @@
 
     function getDefaultPosts() {
       return [
-        { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, followed:false, commentDisplay:128, comments:[{ author:'Clara', text:'Trop beau rendu !' }] },
-        { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:DEFAULT_GRADIENT_BG, hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, followed:false, commentDisplay:0, comments:[] }
+        { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, mediaType:'none', hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, followed:false, commentDisplay:128, comments:[{ author:'Clara', text:'Trop beau rendu !' }] },
+        { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:DEFAULT_GRADIENT_BG, mediaType:'none', hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, followed:false, commentDisplay:0, comments:[] }
       ];
     }
 
@@ -610,17 +622,27 @@
       return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
     }
 
-    async function uploadVideoWithProgress(videoPath, file, onProgress) {
+    function detectMediaType(file) {
+      if (!file) return 'none';
+      if (file.type && file.type.startsWith('image/')) return 'image';
+      if (file.type && file.type.startsWith('video/')) return 'video';
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) return 'image';
+      return 'video';
+    }
+
+    async function uploadMediaWithProgress(storagePath, file, onProgress) {
       const sessionRes = await supabaseClient.auth.getSession();
       const accessToken = sessionRes?.data?.session?.access_token;
       if (!accessToken) throw new Error('Session Supabase expirée, reconnecte-toi.');
 
-      const encodedPath = videoPath.split('/').map(encodeURIComponent).join('/');
-      const url = `${SUPABASE_URL}/storage/v1/object/videos/${encodedPath}`;
-      const contentType = file.type || 'video/mp4';
+      const encodedPath = storagePath.split('/').map(encodeURIComponent).join('/');
+      const url = `${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${encodedPath}`;
+      const contentType = file.type || (detectMediaType(file) === 'image' ? 'image/jpeg' : 'video/mp4');
 
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        currentXhr = xhr;
         xhr.open('POST', url, true);
         xhr.timeout = UPLOAD_TIMEOUT_MS;
         xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
@@ -633,9 +655,20 @@
             onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
           }
         };
-        xhr.ontimeout = () => reject(new Error(`Upload vidéo : délai dépassé (${Math.round(UPLOAD_TIMEOUT_MS / 1000)} s)`));
-        xhr.onerror = () => reject(new Error('Upload vidéo : erreur réseau ou CORS (vérifie la taille/bucket videos).'));
+        xhr.onabort = () => {
+          currentXhr = null;
+          reject(new Error('Upload annulé par l’utilisateur.'));
+        };
+        xhr.ontimeout = () => {
+          currentXhr = null;
+          reject(new Error(`Upload : délai dépassé (${Math.round(UPLOAD_TIMEOUT_MS / 1000)} s).`));
+        };
+        xhr.onerror = () => {
+          currentXhr = null;
+          reject(new Error('Erreur réseau/CORS ou blocage Storage (vérifie le bucket "videos", les policies RLS et la taille max).'));
+        };
         xhr.onload = () => {
+          currentXhr = null;
           if (xhr.status >= 200 && xhr.status < 300) {
             if (typeof onProgress === 'function') onProgress(100);
             resolve();
@@ -646,6 +679,13 @@
             const parsed = JSON.parse(xhr.responseText || '{}');
             detail = parsed.message || parsed.error || detail;
           } catch {}
+          if (xhr.status === 403 || xhr.status === 401) {
+            detail += ' — Vérifie la policy RLS INSERT sur storage.objects pour le bucket videos.';
+          } else if (xhr.status === 413) {
+            detail += ' — Fichier trop lourd pour la limite du bucket Supabase.';
+          } else if (xhr.status === 404) {
+            detail += ' — Bucket "videos" introuvable dans Supabase Storage.';
+          }
           reject(new Error(detail));
         };
         xhr.send(file);
@@ -723,6 +763,8 @@
       return (posts || []).map((row) => {
         const local = localMap.get(row.id);
         const list = commentsByPost.get(row.id) || [];
+        const isImageUrl = typeof row.video_url === 'string' && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(row.video_url);
+        const mediaType = row.has_video ? 'video' : (isImageUrl ? 'image' : 'none');
         return {
           id: row.id,
           userId: row.user_id,
@@ -731,6 +773,7 @@
           caption: row.caption,
           sound: row.sound || 'Son original · ChatBook',
           bg: safeBg(row.bg),
+          mediaType,
           hasVideo: Boolean(row.has_video),
           videoPath: row.video_path || null,
           videoUrl: row.video_url || null,
@@ -829,16 +872,20 @@
       activeBlobUrls.clear();
 
       const mediaList = await Promise.all(postsCache.map(async (p) => {
-        if (!p.hasVideo) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
         let src = p.videoUrl || '';
-        if (!src) {
+        if (!src && (p.hasVideo || p.mediaType === 'image')) {
           const blob = await getVideoBlob(p.id).catch(() => null);
           if (blob) {
             src = URL.createObjectURL(blob);
             activeBlobUrls.set(p.id, src);
           }
         }
-        if (!src) return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
+        if (p.mediaType === 'image' && src) {
+          return `<img class="reel-bg" src="${esc(src)}" alt="${esc(p.caption)}">`;
+        }
+        if (!p.hasVideo || !src) {
+          return `<div class="reel-bg" style="background-image:${safeBg(p.bg)}"></div>`;
+        }
         return `<video class="reel-bg" src="${esc(src)}" loop playsinline preload="metadata" ${soundOn ? '' : 'muted'}></video>`;
       }));
 
@@ -949,7 +996,7 @@
       if (supabaseClient && cloudUser && post?.userId === cloudUser.id) {
         const { error } = await supabaseClient.from('posts').delete().eq('id', postId).eq('user_id', cloudUser.id);
         if (error) { showToast('Suppression cloud refusée'); return; }
-        if (post.videoPath) await supabaseClient.storage.from('videos').remove([post.videoPath]).catch(() => {});
+        if (post.videoPath) await supabaseClient.storage.from(STORAGE_BUCKET).remove([post.videoPath]).catch(() => {});
       } else {
         saveLocalPosts(getLocalPosts().filter((p) => p.id !== postId));
       }
@@ -985,7 +1032,7 @@
             <div class="post-header">
               <div>
                 <strong>${esc(p.handle)}</strong>
-                <div class="post-badge">${p.videoUrl ? 'Vidéo Supabase' : (p.hasVideo ? 'Vidéo locale' : 'Carte')} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
+                <div class="post-badge">${p.videoUrl ? 'Cloud Supabase' : (p.hasVideo || p.mediaType === 'image' ? 'Local' : 'Carte')} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
               </div>
               <button type="button" class="danger" data-delete-post="${esc(p.id)}">Supprimer</button>
             </div>
@@ -1181,41 +1228,75 @@
       if (countEl && updated) countEl.textContent = String(updated.commentDisplay ?? updated.comments.length);
     });
 
+    function clearMediaPreview() {
+      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+      mediaPreviewEl.innerHTML = '';
+      mediaPreviewEl.classList.add('hidden');
+    }
+
+    const mediaInputEl = document.getElementById('publishMedia');
+    mediaInputEl.addEventListener('change', () => {
+      clearMediaPreview();
+      const file = mediaInputEl.files && mediaInputEl.files[0];
+      if (!file) return;
+      previewUrl = URL.createObjectURL(file);
+      const type = detectMediaType(file);
+      mediaPreviewEl.innerHTML = type === 'image'
+        ? `<img src="${esc(previewUrl)}" alt="Aperçu">`
+        : `<video src="${esc(previewUrl)}" controls playsinline muted></video>`;
+      mediaPreviewEl.classList.remove('hidden');
+    });
+
     document.getElementById('openPublishBtn').onclick = () => {
       setPublishError('');
       publishSheet.classList.remove('hidden');
     };
-    document.getElementById('closePublish').onclick = () => publishSheet.classList.add('hidden');
+    document.getElementById('closePublish').onclick = () => {
+      if (currentXhr) currentXhr.abort();
+      publishSheet.classList.add('hidden');
+    };
+    cancelUploadBtn.onclick = () => {
+      if (currentXhr) currentXhr.abort();
+    };
 
     document.getElementById('publishForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       setPublishError('');
       const textarea = document.getElementById('publishText');
-      const fileInput = document.getElementById('publishVideo');
       const text = textarea.value.trim();
       if (!text) return;
 
       const u = getCurrentProfile();
       const id = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-      const file = fileInput.files && fileInput.files[0];
+      const file = mediaInputEl.files && mediaInputEl.files[0];
+      const mediaType = detectMediaType(file);
+      const isVideo = mediaType === 'video';
 
-      if (file && file.size > MAX_VIDEO_BYTES) {
+      if (file && isVideo && file.size > MAX_VIDEO_BYTES) {
         const mb = (file.size / (1024 * 1024)).toFixed(1);
-        const msg = `Fichier trop volumineux (${mb} Mo). Choisis un clip plus léger (max 50 Mo).`;
+        const msg = `Vidéo trop volumineuse (${mb} Mo, max 50 Mo).`;
+        setPublishError(msg);
+        showToast(msg);
+        return;
+      }
+      if (file && !isVideo && file.size > MAX_IMAGE_BYTES) {
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        const msg = `Photo trop volumineuse (${mb} Mo, max 15 Mo).`;
         setPublishError(msg);
         showToast(msg);
         return;
       }
 
       publishSubmitBtn.disabled = true;
-      publishSubmitBtn.textContent = file ? 'Upload vidéo (0%)...' : 'Publication en cours...';
+      cancelUploadBtn.classList.toggle('hidden', !file);
+      publishSubmitBtn.textContent = file ? 'Upload (0%)...' : 'Publication en cours...';
 
       let savedBlobLocally = false;
       let uploadedPath = null;
 
       try {
-        let videoPath = null;
-        let videoUrl = null;
+        let storagePath = null;
+        let mediaUrl = null;
 
         if (file) {
           await saveVideoBlob(id, file).then(() => { savedBlobLocally = true; }).catch(() => {});
@@ -1223,23 +1304,22 @@
 
         if (supabaseClient && cloudUser) {
           if (file) {
-            const rawExt = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
-            const ext = rawExt || 'mp4';
-            videoPath = `${cloudUser.id}/${id}.${ext}`;
+            const rawExt = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '');
+            const ext = rawExt || (isVideo ? 'mp4' : 'jpg');
+            storagePath = `${cloudUser.id}/${id}.${ext}`;
             try {
-              await uploadVideoWithProgress(videoPath, file, (pct) => {
-                publishSubmitBtn.textContent = `Upload vidéo (${pct}%)...`;
+              await uploadMediaWithProgress(storagePath, file, (pct) => {
+                publishSubmitBtn.textContent = `Upload (${pct}%)...`;
               });
             } catch (upErr) {
-              if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
-              const msg = 'Upload vidéo impossible : ' + (upErr?.message || String(upErr));
+              const msg = 'Upload impossible : ' + (upErr?.message || String(upErr));
               setPublishError(msg);
               showToast(msg);
               return;
             }
-            uploadedPath = videoPath;
-            const { data: pub } = supabaseClient.storage.from('videos').getPublicUrl(videoPath);
-            videoUrl = pub?.publicUrl || null;
+            uploadedPath = storagePath;
+            const { data: pub } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+            mediaUrl = pub?.publicUrl || null;
           }
 
           publishSubmitBtn.textContent = 'Enregistrement (base)...';
@@ -1253,17 +1333,16 @@
               caption: text,
               sound: file ? file.name : 'Son original · ChatBook',
               bg: FLOWER_BG,
-              has_video: Boolean(file),
-              video_path: videoPath,
-              video_url: videoUrl,
+              has_video: Boolean(file && isVideo),
+              video_path: storagePath,
+              video_url: mediaUrl,
               likes_count: 0
             }),
             UPLOAD_TIMEOUT_MS,
             'Insertion base'
           );
           if (insErr) {
-            if (uploadedPath) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
-            if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
+            if (uploadedPath) await supabaseClient.storage.from(STORAGE_BUCKET).remove([uploadedPath]).catch(() => {});
             const msg = 'Publication cloud impossible : ' + insErr.message;
             setPublishError(msg);
             showToast(msg);
@@ -1271,23 +1350,43 @@
           }
         } else {
           const localPosts = getLocalPosts();
-          localPosts.unshift({ id, userId:null, handle:u.handle, initial:(u.firstName || 'U').slice(0, 1).toUpperCase(), caption:text, sound:file ? file.name : 'Son original · ChatBook', bg:FLOWER_BG, hasVideo:Boolean(file), videoPath:null, videoUrl:null, likes:0, liked:false, followed:false, commentDisplay:0, comments:[] });
+          localPosts.unshift({
+            id,
+            userId:null,
+            handle:u.handle,
+            initial:(u.firstName || 'U').slice(0, 1).toUpperCase(),
+            caption:text,
+            sound:file ? file.name : 'Son original · ChatBook',
+            bg:FLOWER_BG,
+            mediaType,
+            hasVideo:Boolean(file && isVideo),
+            videoPath:null,
+            videoUrl:null,
+            likes:0,
+            liked:false,
+            followed:false,
+            commentDisplay:0,
+            comments:[]
+          });
           saveLocalPosts(localPosts);
         }
 
         textarea.value = '';
-        fileInput.value = '';
+        mediaInputEl.value = '';
+        clearMediaPreview();
         setPublishError('');
         publishSheet.classList.add('hidden');
         showToast('Publication en ligne');
         await switchTab('home');
       } catch (err) {
-        if (uploadedPath && supabaseClient) await supabaseClient.storage.from('videos').remove([uploadedPath]).catch(() => {});
-        if (savedBlobLocally) await deleteVideoBlob(id).catch(() => {});
+        if (uploadedPath && supabaseClient) await supabaseClient.storage.from(STORAGE_BUCKET).remove([uploadedPath]).catch(() => {});
+        if (savedBlobLocally && !supabaseClient) await deleteVideoBlob(id).catch(() => {});
         const msg = 'Erreur publication : ' + (err && err.message ? err.message : String(err));
         setPublishError(msg);
         showToast(msg);
       } finally {
+        currentXhr = null;
+        cancelUploadBtn.classList.add('hidden');
         publishSubmitBtn.disabled = false;
         publishSubmitBtn.textContent = 'Publier';
       }
