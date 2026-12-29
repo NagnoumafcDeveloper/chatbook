@@ -504,6 +504,7 @@
     let pendingHashHandled = false;
     let currentXhr = null;
     let previewUrl = null;
+    let likeInFlight = new Set();
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -765,6 +766,8 @@
         const list = commentsByPost.get(row.id) || [];
         const isImageUrl = typeof row.video_url === 'string' && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(row.video_url);
         const mediaType = row.has_video ? 'video' : (isImageUrl ? 'image' : 'none');
+        const cloudLikes = Number(row.likes_count || 0);
+        const liked = Boolean(local && local.liked);
         return {
           id: row.id,
           userId: row.user_id,
@@ -777,8 +780,8 @@
           hasVideo: Boolean(row.has_video),
           videoPath: row.video_path || null,
           videoUrl: row.video_url || null,
-          likes: Number(row.likes_count || 0),
-          liked: Boolean(local && local.liked),
+          likes: Math.max(cloudLikes, liked && local ? Number(local.likes || cloudLikes) : cloudLikes),
+          liked,
           followed: Boolean(local && local.followed),
           commentDisplay: list.length,
           comments: list
@@ -901,7 +904,7 @@
                 ${esc(p.initial)}
                 <button type="button" class="follow-plus ${p.followed ? 'followed' : ''}" data-action="follow">${p.followed ? '✓' : '+'}</button>
               </div>
-              <button type="button" class="action-btn" data-action="like">
+              <button type="button" class="action-btn" data-action="like" aria-pressed="${p.liked ? 'true' : 'false'}">
                 <span class="action-icon" style="color:${p.liked ? '#ff2638' : '#ffffff'}"><svg width="30" height="30"><use href="#ic-heart"/></svg></span>
                 <span>${formatCount(p.likes)}</span>
               </button>
@@ -1178,16 +1181,63 @@
       const action = el.dataset.action;
 
       if (action === 'like') {
-        post.liked = !post.liked;
-        post.likes = Math.max(0, post.likes + (post.liked ? 1 : -1));
-        const localPosts = getLocalPosts();
-        const found = localPosts.find((p) => p.id === post.id);
-        if (found) { found.liked = post.liked; found.likes = post.likes; saveLocalPosts(localPosts); }
-        if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
-          await supabaseClient.from('posts').update({ likes_count:post.likes }).eq('id', post.id).catch(() => {});
+        if (likeInFlight.has(post.id)) return;
+        likeInFlight.add(post.id);
+
+        try {
+          post.liked = !post.liked;
+          post.likes = Math.max(0, Number(post.likes || 0) + (post.liked ? 1 : -1));
+
+          const localPosts = getLocalPosts();
+          const found = localPosts.find((p) => p.id === post.id);
+          if (found) {
+            found.liked = post.liked;
+            found.likes = post.likes;
+          } else {
+            localPosts.unshift({
+              id: post.id,
+              userId: post.userId || null,
+              handle: post.handle,
+              initial: post.initial,
+              caption: post.caption,
+              sound: post.sound,
+              bg: post.bg,
+              mediaType: post.mediaType || 'none',
+              hasVideo: Boolean(post.hasVideo),
+              videoPath: post.videoPath || null,
+              videoUrl: post.videoUrl || null,
+              likes: post.likes,
+              liked: post.liked,
+              followed: Boolean(post.followed),
+              commentDisplay: post.commentDisplay ?? (post.comments ? post.comments.length : 0),
+              comments: post.comments || []
+            });
+          }
+          saveLocalPosts(localPosts);
+
+          const iconWrap = el.querySelector('.action-icon');
+          const countSpan = el.querySelector('span:last-child');
+          if (iconWrap) {
+            iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+            const svg = iconWrap.querySelector('svg');
+            if (svg) svg.style.fill = post.liked ? '#ff2638' : 'currentColor';
+          }
+          if (countSpan) countSpan.textContent = formatCount(post.likes);
+          el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+
+          if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
+            const { error: updErr } = await supabaseClient
+              .from('posts')
+              .update({ likes_count: post.likes })
+              .eq('id', post.id);
+            if (updErr) {
+              console.warn('Update likes_count refusé (RLS ?):', updErr.message);
+              showToast('Like gardé en local (RLS posts)');
+            }
+          }
+        } finally {
+          likeInFlight.delete(post.id);
         }
-        el.querySelector('.action-icon').style.color = post.liked ? '#ff2638' : '#ffffff';
-        el.querySelector('span:last-child').textContent = formatCount(post.likes);
       } else if (action === 'follow') {
         post.followed = !post.followed;
         el.classList.toggle('followed', post.followed);
