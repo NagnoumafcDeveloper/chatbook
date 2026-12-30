@@ -475,7 +475,7 @@
       toastEl.textContent = msg;
       toastEl.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3600);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 4200);
     }
     function setPublishError(msg) {
       if (!msg) { publishErrorEl.textContent = ''; publishErrorEl.classList.remove('show'); return; }
@@ -1159,13 +1159,16 @@
 
           const iconWrap = el.querySelector('.action-icon');
           const countSpan = el.querySelector('span:last-child');
-          if (iconWrap) {
-            iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
-            const svg = iconWrap.querySelector('svg');
-            if (svg) svg.style.fill = post.liked ? '#ff2638' : 'currentColor';
-          }
-          if (countSpan) countSpan.textContent = formatCount(post.likes);
-          el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+          const applyLikeUi = () => {
+            if (iconWrap) {
+              iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+              const svg = iconWrap.querySelector('svg');
+              if (svg) svg.style.fill = post.liked ? '#ff2638' : 'currentColor';
+            }
+            if (countSpan) countSpan.textContent = formatCount(post.likes);
+            el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+          };
+          applyLikeUi();
 
           if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
             if (post.liked) {
@@ -1173,13 +1176,11 @@
                 .from('post_likes')
                 .insert({ post_id: post.id, user_id: cloudUser.id });
               if (insErr) {
-                console.warn('Like cloud refusé:', insErr.message);
+                console.warn('Like cloud refusé:', insErr);
                 post.liked = prevLiked;
                 post.likes = prevLikes;
-                if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
-                if (countSpan) countSpan.textContent = formatCount(post.likes);
-                el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
-                showToast('Like refusé par Supabase (RLS post_likes)');
+                applyLikeUi();
+                showToast(`Like refusé : ${insErr.message || 'RLS post_likes'}`);
                 return;
               }
             } else {
@@ -1189,13 +1190,11 @@
                 .eq('post_id', post.id)
                 .eq('user_id', cloudUser.id);
               if (delErr) {
-                console.warn('Unlike cloud refusé:', delErr.message);
+                console.warn('Unlike cloud refusé:', delErr);
                 post.liked = prevLiked;
                 post.likes = prevLikes;
-                if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
-                if (countSpan) countSpan.textContent = formatCount(post.likes);
-                el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
-                showToast('Retrait refusé par Supabase (RLS post_likes)');
+                applyLikeUi();
+                showToast(`Retrait refusé : ${delErr.message || 'RLS post_likes'}`);
                 return;
               }
             }
