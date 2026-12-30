@@ -714,6 +714,15 @@
         .select('*')
         .order('created_at', { ascending: true });
 
+      let likedPostIds = new Set();
+      if (cloudUser) {
+        const { data: likesRows } = await supabaseClient
+          .from('post_likes')
+          .select('post_id')
+          .eq('user_id', cloudUser.id);
+        likedPostIds = new Set((likesRows || []).map((r) => r.post_id));
+      }
+
       const commentsByPost = new Map();
       (comments || []).forEach((c) => {
         if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
@@ -729,7 +738,7 @@
         const isImageUrl = typeof row.video_url === 'string' && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(row.video_url);
         const mediaType = row.has_video ? 'video' : (isImageUrl ? 'image' : 'none');
         const cloudLikes = Number(row.likes_count || 0);
-        const liked = Boolean(local && local.liked);
+        const liked = likedPostIds.has(row.id);
         return {
           id: row.id,
           userId: row.user_id,
@@ -742,7 +751,7 @@
           hasVideo: Boolean(row.has_video),
           videoPath: row.video_path || null,
           videoUrl: row.video_url || null,
-          likes: Math.max(cloudLikes, liked && local ? Number(local.likes || cloudLikes) : cloudLikes),
+          likes: cloudLikes,
           liked,
           followed: Boolean(local && local.followed),
           commentDisplay: list.length,
@@ -1143,35 +1152,10 @@
         likeInFlight.add(post.id);
 
         try {
-          post.liked = !post.liked;
-          post.likes = Math.max(0, Number(post.likes || 0) + (post.liked ? 1 : -1));
-
-          const localPosts = getLocalPosts();
-          const found = localPosts.find((p) => p.id === post.id);
-          if (found) {
-            found.liked = post.liked;
-            found.likes = post.likes;
-          } else {
-            localPosts.unshift({
-              id: post.id,
-              userId: post.userId || null,
-              handle: post.handle,
-              initial: post.initial,
-              caption: post.caption,
-              sound: post.sound,
-              bg: post.bg,
-              mediaType: post.mediaType || 'none',
-              hasVideo: Boolean(post.hasVideo),
-              videoPath: post.videoPath || null,
-              videoUrl: post.videoUrl || null,
-              likes: post.likes,
-              liked: post.liked,
-              followed: Boolean(post.followed),
-              commentDisplay: post.commentDisplay ?? (post.comments ? post.comments.length : 0),
-              comments: post.comments || []
-            });
-          }
-          saveLocalPosts(localPosts);
+          const prevLiked = Boolean(post.liked);
+          const prevLikes = Number(post.likes || 0);
+          post.liked = !prevLiked;
+          post.likes = Math.max(0, prevLikes + (post.liked ? 1 : -1));
 
           const iconWrap = el.querySelector('.action-icon');
           const countSpan = el.querySelector('span:last-child');
@@ -1184,14 +1168,55 @@
           el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
 
           if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
-            const { error: updErr } = await supabaseClient
-              .from('posts')
-              .update({ likes_count: post.likes })
-              .eq('id', post.id);
-            if (updErr) {
-              console.warn('Update likes_count refusé (RLS ?):', updErr.message);
-              showToast('Like gardé en local (RLS posts)');
+            if (post.liked) {
+              const { error: insErr } = await supabaseClient
+                .from('post_likes')
+                .insert({ post_id: post.id, user_id: cloudUser.id });
+              if (insErr) {
+                console.warn('Like cloud refusé:', insErr.message);
+                post.liked = prevLiked;
+                post.likes = prevLikes;
+                if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+                if (countSpan) countSpan.textContent = formatCount(post.likes);
+                el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+                showToast('Like refusé par Supabase (RLS post_likes)');
+                return;
+              }
+            } else {
+              const { error: delErr } = await supabaseClient
+                .from('post_likes')
+                .delete()
+                .eq('post_id', post.id)
+                .eq('user_id', cloudUser.id);
+              if (delErr) {
+                console.warn('Unlike cloud refusé:', delErr.message);
+                post.liked = prevLiked;
+                post.likes = prevLikes;
+                if (iconWrap) iconWrap.style.color = post.liked ? '#ff2638' : '#ffffff';
+                if (countSpan) countSpan.textContent = formatCount(post.likes);
+                el.setAttribute('aria-pressed', post.liked ? 'true' : 'false');
+                showToast('Retrait refusé par Supabase (RLS post_likes)');
+                return;
+              }
             }
+
+            const { data: freshPost } = await supabaseClient
+              .from('posts')
+              .select('likes_count')
+              .eq('id', post.id)
+              .single();
+            if (freshPost && typeof freshPost.likes_count === 'number') {
+              post.likes = freshPost.likes_count;
+              if (countSpan) countSpan.textContent = formatCount(post.likes);
+            }
+          } else {
+            const localPosts = getLocalPosts();
+            const found = localPosts.find((p) => p.id === post.id);
+            if (found) {
+              found.liked = post.liked;
+              found.likes = post.likes;
+            }
+            saveLocalPosts(localPosts);
           }
         } finally {
           likeInFlight.delete(post.id);
