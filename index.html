@@ -469,7 +469,7 @@
     let pendingHashHandled = false;
     let currentXhr = null;
     let previewUrl = null;
-    let likeInFlight = new Set();
+    const likeInFlight = new Set();
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -714,13 +714,15 @@
         .select('*')
         .order('created_at', { ascending: true });
 
-      let likedPostIds = new Set();
+      const likedPostIds = new Set();
       if (cloudUser) {
-        const { data: likesRows } = await supabaseClient
+        const { data: likesRows, error: likesErr } = await supabaseClient
           .from('post_likes')
           .select('post_id')
           .eq('user_id', cloudUser.id);
-        likedPostIds = new Set((likesRows || []).map((r) => r.post_id));
+        if (!likesErr && Array.isArray(likesRows)) {
+          likesRows.forEach((r) => likedPostIds.add(r.post_id));
+        }
       }
 
       const commentsByPost = new Map();
@@ -1171,40 +1173,30 @@
           applyLikeUi();
 
           if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
-            if (post.liked) {
-              const { error: insErr } = await supabaseClient
-                .from('post_likes')
-                .insert({ post_id: post.id, user_id: cloudUser.id });
-              if (insErr) {
-                console.warn('Like cloud refusé:', insErr);
-                post.liked = prevLiked;
-                post.likes = prevLikes;
-                applyLikeUi();
-                showToast(`Like refusé : ${insErr.message || 'RLS post_likes'}`);
-                return;
-              }
-            } else {
-              const { error: delErr } = await supabaseClient
-                .from('post_likes')
-                .delete()
-                .eq('post_id', post.id)
-                .eq('user_id', cloudUser.id);
-              if (delErr) {
-                console.warn('Unlike cloud refusé:', delErr);
-                post.liked = prevLiked;
-                post.likes = prevLikes;
-                applyLikeUi();
-                showToast(`Retrait refusé : ${delErr.message || 'RLS post_likes'}`);
-                return;
-              }
+            const likeErr = post.liked
+              ? (await supabaseClient.from('post_likes').insert({ post_id: post.id, user_id: cloudUser.id })).error
+              : (await supabaseClient.from('post_likes').delete().eq('post_id', post.id).eq('user_id', cloudUser.id)).error;
+
+            if (likeErr) {
+              console.error('Like cloud refusé:', {
+                message: likeErr.message,
+                code: likeErr.code,
+                details: likeErr.details,
+                hint: likeErr.hint
+              });
+              post.liked = prevLiked;
+              post.likes = prevLikes;
+              applyLikeUi();
+              showToast(`Like refusé : ${likeErr.message || 'RLS post_likes'}`);
+              return;
             }
 
-            const { data: freshPost } = await supabaseClient
+            const { data: freshPost, error: freshErr } = await supabaseClient
               .from('posts')
               .select('likes_count')
               .eq('id', post.id)
-              .single();
-            if (freshPost && typeof freshPost.likes_count === 'number') {
+              .maybeSingle();
+            if (!freshErr && freshPost && typeof freshPost.likes_count === 'number') {
               post.likes = freshPost.likes_count;
               if (countSpan) countSpan.textContent = formatCount(post.likes);
             }
