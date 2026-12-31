@@ -398,7 +398,7 @@
         </div>
         <div id="publishError" class="publish-error" role="alert"></div>
         <form id="publishForm">
-          <textarea id="publishText" placeholder="Écris ta légende..." required></textarea>
+          <textarea id="publishText" placeholder="Écris ta légende (optionnel)..."></textarea>
           <input id="publishMedia" type="file" accept="video/mp4,video/webm,video/quicktime,video/*,image/jpeg,image/png,image/webp,image/*" style="margin-bottom:12px;color:#ccc;display:block;width:100%;">
           <div id="mediaPreview" class="media-preview hidden"></div>
           <div class="row-gap" style="margin-top:0;">
@@ -1288,11 +1288,16 @@
       setPublishError('');
       const textarea = document.getElementById('publishText');
       const text = textarea.value.trim();
-      if (!text) return;
+      const file = mediaInputEl.files && mediaInputEl.files[0];
+      if (!text && !file) {
+        const msg = 'Ajoute une photo, une vidéo ou une légende.';
+        setPublishError(msg);
+        showToast(msg);
+        return;
+      }
 
       const u = getCurrentProfile();
       const id = 'cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-      const file = mediaInputEl.files && mediaInputEl.files[0];
       const mediaType = detectMediaType(file);
       const isVideo = mediaType === 'video';
 
