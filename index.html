@@ -717,6 +717,7 @@
 
     let isLoginMode = false;
     let cloudUser = null;
+    let cloudProfileMeta = null;
     let postsCache = [];
     let hasMoreCloudPosts = false;
     let loadingMorePosts = false;
@@ -736,6 +737,7 @@
     let currentXhr = null;
     let previewUrl = null;
     let draftAvatarDataUrl = null;
+    let draftAvatarFile = null;
     let confirmResolver = null;
     const likeInFlight = new Set();
     const favInFlight = new Set();
@@ -800,8 +802,37 @@
     confirmSheet.addEventListener('click', (e) => { if (e.target === confirmSheet) resolveConfirm(false); });
 
     function getLocalUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
-    function getProfileMeta() { try { return JSON.parse(localStorage.getItem(PROFILE_META_KEY)) || {}; } catch { return {}; } }
-    function saveProfileMeta(meta) { localStorage.setItem(PROFILE_META_KEY, JSON.stringify(meta)); }
+    function getLocalProfileMeta() { try { return JSON.parse(localStorage.getItem(PROFILE_META_KEY)) || {}; } catch { return {}; } }
+    function saveLocalProfileMeta(meta) { localStorage.setItem(PROFILE_META_KEY, JSON.stringify(meta)); }
+    function getProfileMeta() {
+      const local = getLocalProfileMeta();
+      if (cloudProfileMeta) {
+        return {
+          bio: cloudProfileMeta.bio ?? local.bio ?? '',
+          avatarUrl: cloudProfileMeta.avatar_url || null,
+          avatarDataUrl: cloudProfileMeta.avatar_url ? null : (local.avatarDataUrl || null)
+        };
+      }
+      return local;
+    }
+    function getAvatarSrc(meta) {
+      return meta?.avatarUrl || meta?.avatarDataUrl || null;
+    }
+
+    async function loadCloudProfileMeta() {
+      if (!supabaseClient || !cloudUser) { cloudProfileMeta = null; return; }
+      try {
+        const { data, error } = await supabaseClient
+          .from('profiles')
+          .select('bio, avatar_url, handle')
+          .eq('id', cloudUser.id)
+          .maybeSingle();
+        if (!error && data) cloudProfileMeta = data;
+      } catch {
+        // Fallback local si table profiles absente
+      }
+    }
+
     function getUserHandle(u) {
       if (!u) return '@moi';
       if (u.handle) return u.handle;
@@ -1013,14 +1044,26 @@
       showToast(soundOn ? 'Son activé' : 'Son coupé');
     }
 
-    function recordPostView(postId) {
+    async function recordPostView(postId) {
       if (!postId || viewedInSession.has(postId)) return;
       viewedInSession.add(postId);
+
       const viewsMap = getViewsMap();
       viewsMap[postId] = (Number(viewsMap[postId]) || 0) + 1;
       saveViewsMap(viewsMap);
+
       const post = postsCache.find((p) => p.id === postId);
       if (post) post.views = viewsMap[postId];
+
+      if (supabaseClient && cloudUser && !postId.startsWith('p')) {
+        const { data, error } = await supabaseClient.rpc('increment_post_views', { p_post_id: postId });
+        if (!error && typeof data === 'number' && data > 0) {
+          viewsMap[postId] = data;
+          saveViewsMap(viewsMap);
+          if (post) post.views = data;
+        }
+      }
+
       const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(postId)}"]`);
       const vEl = reel?.querySelector('.views-pill');
       if (vEl && post) vEl.textContent = `· ${formatCount(post.views)} vues`;
@@ -1073,15 +1116,31 @@
       }
 
       const commentsByPost = new Map();
+      const commentById = new Map();
       comments.forEach((c) => {
-        if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
-        commentsByPost.get(c.post_id).push({
+        const item = {
           id: c.id,
+          parentId: c.parent_id || null,
           userId: c.user_id || null,
           author: c.author,
           text: c.text,
           replies: []
+        };
+        commentById.set(c.id, item);
+        if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
+        commentsByPost.get(c.post_id).push(item);
+      });
+
+      commentsByPost.forEach((list, postId) => {
+        const roots = [];
+        list.forEach((item) => {
+          if (item.parentId && commentById.has(item.parentId)) {
+            commentById.get(item.parentId).replies.push(item);
+          } else {
+            roots.push(item);
+          }
         });
+        commentsByPost.set(postId, roots);
       });
 
       const viewsMap = getViewsMap();
@@ -1089,6 +1148,8 @@
         const list = commentsByPost.get(row.id) || [];
         const isImageUrl = typeof row.video_url === 'string' && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(row.video_url);
         const mediaType = row.has_video ? 'video' : (isImageUrl ? 'image' : 'none');
+        const cloudViews = Number(row.views_count || 0);
+        const localViews = Number(viewsMap[row.id] || 0);
         return {
           id: row.id,
           userId: row.user_id,
@@ -1102,7 +1163,7 @@
           videoPath: row.video_path || null,
           videoUrl: row.video_url || null,
           likes: Number(row.likes_count || 0),
-          views: Number(viewsMap[row.id] || 0),
+          views: Math.max(cloudViews, localViews),
           liked: likedPostIds.has(row.id),
           favorited: favPostIds.has(row.id),
           followed: followedHandles.has(row.handle),
@@ -1170,10 +1231,13 @@
           const post = postsCache.find((p) => p.id === row.id);
           if (post) {
             post.likes = Number(row.likes_count ?? post.likes);
+            post.views = Math.max(post.views || 0, Number(row.views_count ?? 0));
             post.caption = row.caption ?? post.caption;
             const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(row.id)}"]`);
             const countEl = reel?.querySelector('[data-action="like"] span:last-child');
             if (countEl) countEl.textContent = formatCount(post.likes);
+            const viewsEl = reel?.querySelector('.views-pill');
+            if (viewsEl) viewsEl.textContent = `· ${formatCount(post.views)} vues`;
             const capEl = reel?.querySelector('.caption');
             if (capEl) capEl.innerHTML = formatCaptionWithTags(post.caption);
           }
@@ -1294,6 +1358,7 @@
       syncFeedTabsUI();
       const visiblePosts = getFilteredFeedPosts();
       const profileMeta = getProfileMeta();
+      const avatarSrc = getAvatarSrc(profileMeta);
       const myHandle = getCurrentProfile().handle;
 
       if (!visiblePosts.length) {
@@ -1364,8 +1429,8 @@
 
       homeFeed.innerHTML = filterBanner + visiblePosts.map((p, i) => {
         const commentCount = p.id === 'p1' && p.comments.length <= 1 ? (p.commentDisplay ?? 128) : p.comments.length;
-        const avatarContent = (p.handle === myHandle && profileMeta.avatarDataUrl)
-          ? `<img src="${esc(profileMeta.avatarDataUrl)}" alt="${esc(p.handle)}">`
+        const avatarContent = (p.handle === myHandle && avatarSrc)
+          ? `<img src="${esc(avatarSrc)}" alt="${esc(p.handle)}">`
           : esc(p.initial);
         const isContain = p.mediaType === 'image' || fitContainPosts.has(p.id);
         return `
@@ -1506,7 +1571,8 @@
     function openEditProfile() {
       const u = getCurrentProfile();
       const meta = getProfileMeta();
-      draftAvatarDataUrl = meta.avatarDataUrl || null;
+      draftAvatarDataUrl = getAvatarSrc(meta);
+      draftAvatarFile = null;
       profileBioInput.value = meta.bio || '';
       avatarFileInput.value = '';
       profileAvatarPreview.innerHTML = draftAvatarDataUrl
@@ -1518,12 +1584,14 @@
     document.getElementById('cancelEditProfile').onclick = () => editProfileSheet.classList.add('hidden');
     document.getElementById('clearAvatarBtn').onclick = () => {
       draftAvatarDataUrl = null;
+      draftAvatarFile = null;
       avatarFileInput.value = '';
       profileAvatarPreview.textContent = esc((getCurrentProfile().firstName || 'U').slice(0, 1).toUpperCase());
     };
     avatarFileInput.addEventListener('change', () => {
       const f = avatarFileInput.files && avatarFileInput.files[0];
       if (!f) return;
+      draftAvatarFile = f;
       const reader = new FileReader();
       reader.onload = () => {
         draftAvatarDataUrl = String(reader.result || '');
@@ -1531,9 +1599,41 @@
       };
       reader.readAsDataURL(f);
     });
-    document.getElementById('editProfileForm').addEventListener('submit', (e) => {
+    document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      saveProfileMeta({ bio: profileBioInput.value.trim(), avatarDataUrl: draftAvatarDataUrl });
+      const nextBio = profileBioInput.value.trim();
+      const u = getCurrentProfile();
+      let avatarUrl = cloudProfileMeta?.avatar_url || null;
+
+      if (supabaseClient && cloudUser) {
+        try {
+          if (draftAvatarFile) {
+            const rawExt = (draftAvatarFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const ext = rawExt || 'jpg';
+            const avatarPath = `${cloudUser.id}/avatar_${Date.now()}.${ext}`;
+            const { error: upErr } = await supabaseClient.storage
+              .from(STORAGE_BUCKET)
+              .upload(avatarPath, draftAvatarFile, { upsert: true, contentType: draftAvatarFile.type || 'image/jpeg' });
+            if (!upErr) {
+              const { data: pub } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(avatarPath);
+              avatarUrl = pub?.publicUrl || avatarUrl;
+            }
+          } else if (!draftAvatarDataUrl) {
+            avatarUrl = null;
+          }
+
+          const { error: profErr } = await supabaseClient
+            .from('profiles')
+            .upsert({ id: cloudUser.id, handle: u.handle, bio: nextBio, avatar_url: avatarUrl, updated_at: new Date().toISOString() });
+          if (!profErr) {
+            cloudProfileMeta = { bio: nextBio, avatar_url: avatarUrl, handle: u.handle };
+          }
+        } catch (err) {
+          console.warn('Sync profil cloud ignorée:', err);
+        }
+      }
+
+      saveLocalProfileMeta({ bio: nextBio, avatarDataUrl: avatarUrl ? null : draftAvatarDataUrl });
       editProfileSheet.classList.add('hidden');
       showToast('Profil mis à jour');
       renderProfile();
@@ -1596,6 +1696,7 @@
     function renderProfile() {
       const u = getCurrentProfile();
       const meta = getProfileMeta();
+      const avatarSrc = getAvatarSrc(meta);
       const handle = u.handle;
       const favIds = getSavedSet(FAVS_KEY);
       const hiddenIds = getSavedSet(HIDDEN_KEY);
@@ -1607,8 +1708,8 @@
       if (profileTab === 'favorites') { list = favPosts; heading = `Mes favoris (${favPosts.length})`; }
       else if (profileTab === 'all') { list = postsCache; heading = `Toutes les publications (${postsCache.length})`; }
 
-      const avatarHtml = meta.avatarDataUrl
-        ? `<img src="${esc(meta.avatarDataUrl)}" alt="${esc(handle)}">`
+      const avatarHtml = avatarSrc
+        ? `<img src="${esc(avatarSrc)}" alt="${esc(handle)}">`
         : esc((u.firstName || 'U').slice(0, 1).toUpperCase());
 
       document.getElementById('profilePage').innerHTML = `
@@ -1659,6 +1760,7 @@
       document.getElementById('logoutBtn').onclick = async () => {
         if (supabaseClient && cloudUser) await supabaseClient.auth.signOut().catch(() => {});
         cloudUser = null;
+        cloudProfileMeta = null;
         updateBadges();
         app.classList.add('hidden');
         signupScreen.classList.remove('hidden');
@@ -1732,8 +1834,8 @@
       if (countEl) countEl.textContent = String(post.commentDisplay ?? post.comments.length);
     }
 
-    function setReplyTarget(idx, author) {
-      replyTarget = { idx, author };
+    function setReplyTarget(idx, author, commentId = null) {
+      replyTarget = { idx, author, commentId };
       replyLabel.textContent = `Réponse à ${author}`;
       replyBanner.classList.remove('hidden');
       document.getElementById('commentInput').focus();
@@ -1757,7 +1859,7 @@
               <div class="comment-top">
                 <div class="comment-body"><strong>${esc(c.author)} :</strong> ${esc(c.text)}</div>
                 <div style="display:flex;gap:6px;">
-                  <button type="button" class="reply-chip" data-reply-idx="${idx}" data-reply-author="${esc(c.author)}">Répondre</button>
+                  <button type="button" class="reply-chip" data-reply-idx="${idx}" data-reply-id="${esc(c.id || '')}" data-reply-author="${esc(c.author)}">Répondre</button>
                   ${canDeleteComment(post, c) ? `<button type="button" class="danger sm" data-del-comment="${esc(c.id || idx)}">Supprimer</button>` : ''}
                 </div>
               </div>
@@ -1772,7 +1874,7 @@
     commentsList.addEventListener('click', async (e) => {
       const replyBtn = e.target.closest('[data-reply-idx]');
       if (replyBtn) {
-        setReplyTarget(Number(replyBtn.dataset.replyIdx), replyBtn.dataset.replyAuthor || 'Membre');
+        setReplyTarget(Number(replyBtn.dataset.replyIdx), replyBtn.dataset.replyAuthor || 'Membre', replyBtn.dataset.replyId || null);
         return;
       }
 
@@ -1831,6 +1933,7 @@
     async function enterApp() {
       clearNotice();
       updateBadges();
+      await loadCloudProfileMeta();
       setupRealtime();
       signupScreen.classList.add('hidden');
       app.classList.remove('hidden');
@@ -2055,6 +2158,20 @@
       if (replyTarget && post.comments[replyTarget.idx]) {
         const targetComment = post.comments[replyTarget.idx];
         targetComment.replies = Array.isArray(targetComment.replies) ? targetComment.replies : [];
+
+        if (supabaseClient && cloudUser && !post.id.startsWith('p') && targetComment.id) {
+          const { error: repErr } = await supabaseClient
+            .from('comments')
+            .insert({ post_id: post.id, user_id: cloudUser.id, parent_id: targetComment.id, author, text });
+          if (!repErr) {
+            await refreshPosts();
+            input.value = '';
+            openComments(post.id);
+            showToast('Réponse publiée');
+            return;
+          }
+        }
+
         targetComment.replies.push({ author, text });
         const localPosts = getLocalPosts();
         const found = localPosts.find((p) => p.id === post.id);
@@ -2179,7 +2296,7 @@
               initial: (u.firstName || 'U').slice(0, 1).toUpperCase(),
               caption: text, sound: file ? file.name : 'Son original · ChatBook',
               bg: FLOWER_BG, has_video: Boolean(file && isVideo),
-              video_path: storagePath, video_url: mediaUrl, likes_count: 0
+              video_path: storagePath, video_url: mediaUrl, likes_count: 0, views_count: 0
             }),
             UPLOAD_TIMEOUT_MS, 'Insertion base'
           );
