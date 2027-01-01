@@ -110,7 +110,7 @@
       margin:0 auto;
       min-height:100dvh;
       background:#000;
-      overflow:hidden;
+      overflow-x:hidden;
     }
     .offline-banner {
       position:sticky;
@@ -390,7 +390,11 @@
     .reel-meta .sound { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#e2e2e2; pointer-events:none; }
     .views-pill { margin-left:8px; opacity:.8; }
 
-    .page-panel { padding:74px 16px 86px; max-width:640px; margin:0 auto; }
+    .page-panel {
+      padding:74px 16px calc(112px + env(safe-area-inset-bottom));
+      max-width:640px;
+      margin:0 auto;
+    }
     .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:12px; }
     .secondary { background:#242424; color:#fff; border:1px solid #3c3c3c; border-radius:9px; padding:9px 13px; }
     .secondary.active { background:#2f2a14; border-color:var(--gold); color:var(--gold); }
