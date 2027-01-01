@@ -121,13 +121,13 @@
       display:flex;
       align-items:center;
       justify-content:space-between;
-      gap:10px;
-      padding:14px 16px;
+      gap:8px;
+      padding:14px 14px;
       background:linear-gradient(180deg,rgba(0,0,0,.72),transparent);
       pointer-events:none;
     }
     .brand {
-      font-size:22px;
+      font-size:20px;
       font-weight:800;
       letter-spacing:-0.02em;
       pointer-events:auto;
@@ -139,22 +139,27 @@
     .feed-tabs {
       display:inline-flex;
       align-items:center;
-      gap:14px;
+      gap:11px;
       pointer-events:auto;
       background:rgba(0,0,0,.42);
       border:1px solid rgba(255,255,255,.14);
-      padding:5px 12px;
+      padding:5px 11px;
       border-radius:999px;
       backdrop-filter:blur(8px);
+      max-width:100%;
+      overflow-x:auto;
+      scrollbar-width:none;
     }
+    .feed-tabs::-webkit-scrollbar { display:none; }
     .feed-tab {
       position:relative;
       border:0;
       background:transparent;
       color:rgba(255,255,255,.72);
-      font-size:13.5px;
+      font-size:12.5px;
       font-weight:600;
       padding:2px 2px;
+      white-space:nowrap;
       text-shadow:0 2px 6px rgba(0,0,0,.8);
     }
     .feed-tab.active { color:#fff; font-weight:700; }
@@ -307,6 +312,7 @@
     .secondary { background:#242424; color:#fff; border:1px solid #3c3c3c; border-radius:9px; padding:9px 13px; }
     .secondary.active { background:#2f2a14; border-color:var(--gold); color:var(--gold); }
     .danger { background:#3b1218; color:#ff9ca4; border:1px solid #6e202b; border-radius:9px; padding:8px 12px; font-weight:600; }
+    .danger.sm { padding:4px 9px; font-size:12px; border-radius:7px; }
     .row-gap { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
     .post-header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
     .post-badge { display:inline-block; font-size:11px; color:var(--muted); background:#202020; border:1px solid #333; padding:2px 8px; border-radius:999px; margin-top:4px; }
@@ -322,7 +328,8 @@
     .publish-error.show { display:block; }
     .media-preview { margin-bottom:12px; border-radius:12px; overflow:hidden; border:1px solid #2d2d2d; background:#0a0a0a; }
     .media-preview img, .media-preview video { display:block; width:100%; max-height:220px; object-fit:contain; }
-    .comment-item { padding:10px 0; border-bottom:1px solid #262626; font-size:14px; }
+    .comment-item { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid #262626; font-size:14px; }
+    .comment-body { flex:1; word-break:break-word; }
     .comment-form { display:flex; gap:8px; margin-top:12px; }
     .comment-form input { flex:1; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:20px; padding:10px 14px; }
     .toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); z-index:50; background:rgba(25,25,25,.95); color:#fff; border:1px solid #3d3d3d; padding:10px 16px; border-radius:999px; font-size:13px; pointer-events:none; max-width:92vw; text-align:center; }
@@ -428,6 +435,7 @@
       <div id="feedTabs" class="feed-tabs" role="tablist" aria-label="Filtres du feed">
         <button type="button" class="feed-tab active" data-feed="for-you" role="tab" aria-selected="true">Pour toi</button>
         <button type="button" class="feed-tab" data-feed="following" role="tab" aria-selected="false">Abonnements</button>
+        <button type="button" class="feed-tab" data-feed="favorites" role="tab" aria-selected="false">Favoris</button>
       </div>
     </header>
 
@@ -524,7 +532,7 @@
     let cloudUser = null;
     let postsCache = [];
     let activePostId = null;
-    let activeFeedMode = 'for-you';
+    let activeFeedMode = 'for-you'; // 'for-you' | 'following' | 'favorites'
     let profileTab = 'mine';
     let soundOn = false;
     let searchQuery = '';
@@ -584,7 +592,7 @@
 
     function getDefaultPosts() {
       return [
-        { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, mediaType:'none', hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, favorited:false, followed:false, commentDisplay:128, comments:[{ author:'Clara', text:'Trop beau rendu !' }] },
+        { id:'p1', userId:null, handle:'@chatbook_officiel', initial:'C', caption:'Bienvenue sur ChatBook 🌍 Découvre les vidéos et partage tes meilleurs moments', sound:'Son original · ChatBook', bg:FLOWER_BG, mediaType:'none', hasVideo:false, videoPath:null, videoUrl:null, likes:1200, liked:false, favorited:false, followed:false, commentDisplay:128, comments:[{ id:'c_init_1', userId:null, author:'Clara', text:'Trop beau rendu !' }] },
         { id:'p2', userId:null, handle:'@studio_rouge', initial:'S', caption:'Nouvelle session créative en direct 🔥 #chatbook', sound:'Beat Nocturne · Studio', bg:DEFAULT_GRADIENT_BG, mediaType:'none', hasVideo:false, videoPath:null, videoUrl:null, likes:842, liked:false, favorited:false, followed:false, commentDisplay:0, comments:[] }
       ];
     }
@@ -795,7 +803,12 @@
       const commentsByPost = new Map();
       (comments || []).forEach((c) => {
         if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
-        commentsByPost.get(c.post_id).push({ author: c.author, text: c.text });
+        commentsByPost.get(c.post_id).push({
+          id: c.id,
+          userId: c.user_id || null,
+          author: c.author,
+          text: c.text
+        });
       });
 
       return (posts || []).map((row) => {
@@ -844,7 +857,15 @@
       postsCache = (fallback.length ? fallback : getDefaultPosts()).map((p) => ({
         ...p,
         favorited: favIds.has(p.id),
-        followed: Boolean(p.followed) || followedHandles.has(p.handle)
+        followed: Boolean(p.followed) || followedHandles.has(p.handle),
+        comments: Array.isArray(p.comments)
+          ? p.comments.map((c, idx) => ({
+              id: c.id || `c_${p.id}_${idx}`,
+              userId: c.userId || null,
+              author: c.author,
+              text: c.text
+            }))
+          : []
       }));
     }
 
@@ -852,6 +873,10 @@
       if (activeFeedMode === 'following') {
         const followedHandles = getSavedSet(FOLLOWS_KEY);
         return postsCache.filter((p) => p.followed || followedHandles.has(p.handle));
+      }
+      if (activeFeedMode === 'favorites') {
+        const favIds = getSavedSet(FAVS_KEY);
+        return postsCache.filter((p) => p.favorited || favIds.has(p.id));
       }
       return postsCache;
     }
@@ -930,11 +955,16 @@
       const visiblePosts = getFilteredFeedPosts();
 
       if (!visiblePosts.length) {
+        const isFav = activeFeedMode === 'favorites';
         homeFeed.innerHTML = `
           <div class="empty-feed">
             <div class="card">
-              <strong>Aucun abonnement pour le moment</strong>
-              <p style="color:var(--muted);font-size:13.5px;margin:8px 0 14px;">Clique sur le <strong>+</strong> sous l'avatar d'un créateur dans <em>Pour toi</em> pour le retrouver ici.</p>
+              <strong>${isFav ? 'Aucun favori pour le moment' : 'Aucun abonnement pour le moment'}</strong>
+              <p style="color:var(--muted);font-size:13.5px;margin:8px 0 14px;">
+                ${isFav
+                  ? 'Appuie sur l’étoile <strong>Favori</strong> sur une publication dans <em>Pour toi</em> pour la retrouver ici.'
+                  : 'Clique sur le <strong>+</strong> sous l’avatar d’un créateur dans <em>Pour toi</em> pour le retrouver ici.'}
+              </p>
               <button type="button" class="primary" id="backToForYouBtn">Retour à Pour toi</button>
             </div>
           </div>
@@ -1193,15 +1223,65 @@
       await renderFeed();
     });
 
+    function canDeleteComment(post, comment) {
+      if (supabaseClient && cloudUser) {
+        return Boolean(comment.userId && comment.userId === cloudUser.id) || Boolean(post.userId && post.userId === cloudUser.id);
+      }
+      return true;
+    }
+
+    function syncCommentCountOnReel(post) {
+      const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(post.id)}"]`);
+      const countEl = reel?.querySelector('[data-action="comment"] span:last-child');
+      if (countEl) countEl.textContent = String(post.commentDisplay ?? post.comments.length);
+    }
+
     function openComments(postId) {
       activePostId = postId;
       const post = postsCache.find((p) => p.id === postId);
       if (!post) return;
       commentsList.innerHTML = post.comments.length
-        ? post.comments.map((c) => `<div class="comment-item"><strong>${esc(c.author)} :</strong> ${esc(c.text)}</div>`).join('')
+        ? post.comments.map((c, idx) => `
+          <div class="comment-item">
+            <div class="comment-body"><strong>${esc(c.author)} :</strong> ${esc(c.text)}</div>
+            ${canDeleteComment(post, c)
+              ? `<button type="button" class="danger sm" data-del-comment="${esc(c.id || idx)}">Supprimer</button>`
+              : ''}
+          </div>
+        `).join('')
         : '<p style="color:#999">Aucun commentaire pour le moment.</p>';
       commentsSheet.classList.remove('hidden');
     }
+
+    commentsList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-del-comment]');
+      if (!btn || !activePostId) return;
+      const post = postsCache.find((p) => p.id === activePostId);
+      if (!post) return;
+      const key = btn.dataset.delComment;
+      const idx = post.comments.findIndex((c, i) => String(c.id ?? i) === key);
+      if (idx === -1) return;
+      const target = post.comments[idx];
+
+      if (supabaseClient && cloudUser && !post.id.startsWith('p') && target.id) {
+        const { error } = await supabaseClient.from('comments').delete().eq('id', target.id);
+        if (error) { showToast('Suppression commentaire refusée'); return; }
+      }
+
+      post.comments.splice(idx, 1);
+      post.commentDisplay = post.comments.length;
+
+      if (!supabaseClient || !cloudUser || post.id.startsWith('p')) {
+        const localPosts = getLocalPosts();
+        const found = localPosts.find((p) => p.id === post.id);
+        if (found) { found.comments = post.comments; found.commentDisplay = post.commentDisplay; }
+        saveLocalPosts(localPosts);
+      }
+
+      openComments(post.id);
+      syncCommentCountOnReel(post);
+      showToast('Commentaire supprimé');
+    });
 
     async function sharePost(post) {
       const shareUrl = `${location.origin}${location.pathname}#post=${encodeURIComponent(post.id)}`;
@@ -1365,6 +1445,9 @@
             if (favErr) console.warn('Sync post_favorites ignorée:', favErr.message);
           }
           showToast(post.favorited ? 'Ajouté aux favoris ★' : 'Retiré des favoris');
+          if (activeFeedMode === 'favorites' && !post.favorited) {
+            await renderFeed();
+          }
         } finally {
           favInFlight.delete(post.id);
         }
@@ -1385,6 +1468,9 @@
           }
         });
         showToast(post.followed ? `Abonné à ${post.handle}` : `Désabonné de ${post.handle}`);
+        if (activeFeedMode === 'following' && !post.followed) {
+          await renderFeed();
+        }
       } else if (action === 'comment') {
         openComments(post.id);
       } else if (action === 'share') {
@@ -1406,19 +1492,31 @@
       const author = u.firstName || 'Utilisateur';
 
       if (supabaseClient && cloudUser && !post.id.startsWith('p')) {
-        const { error } = await supabaseClient.from('comments').insert({ post_id:post.id, user_id:cloudUser.id, author, text });
+        const { data: inserted, error } = await supabaseClient
+          .from('comments')
+          .insert({ post_id:post.id, user_id:cloudUser.id, author, text })
+          .select('id,user_id,author,text')
+          .maybeSingle();
         if (error) { showToast('Erreur commentaire'); return; }
         await refreshPosts();
+        if (inserted) {
+          const refreshed = postsCache.find((p) => p.id === activePostId);
+          if (refreshed && !refreshed.comments.some((c) => c.id === inserted.id)) {
+            refreshed.comments.push({ id: inserted.id, userId: inserted.user_id, author: inserted.author, text: inserted.text });
+          }
+        }
       } else {
-        post.comments.push({ author, text });
+        post.comments.push({ id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), userId: null, author, text });
         post.commentDisplay = (post.commentDisplay ?? post.comments.length) + 1;
+        const localPosts = getLocalPosts();
+        const found = localPosts.find((p) => p.id === post.id);
+        if (found) { found.comments = post.comments; found.commentDisplay = post.commentDisplay; }
+        saveLocalPosts(localPosts);
       }
       input.value = '';
       openComments(activePostId);
       const updated = postsCache.find((p) => p.id === activePostId);
-      const reel = homeFeed.querySelector(`.reel[data-id="${CSS.escape(activePostId)}"]`);
-      const countEl = reel?.querySelector('[data-action="comment"] span:last-child');
-      if (countEl && updated) countEl.textContent = String(updated.commentDisplay ?? updated.comments.length);
+      if (updated) syncCommentCountOnReel(updated);
     });
 
     function clearMediaPreview() {
