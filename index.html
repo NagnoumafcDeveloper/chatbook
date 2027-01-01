@@ -321,7 +321,9 @@
     .tabs-inline { display:flex; gap:6px; }
 
     .sheet-backdrop { position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.72); display:grid; align-items:end; }
+    .sheet-backdrop.confirm-backdrop { z-index:60; place-items:center; padding:18px; }
     .sheet { background:#161616; border-top:1px solid #333; border-radius:20px 20px 0 0; padding:18px; max-height:82dvh; overflow-y:auto; }
+    .confirm-sheet { width:100%; max-width:360px; border:1px solid #333; border-radius:18px; }
     .sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
     .sheet textarea { width:100%; min-height:85px; background:#0c0c0c; color:#fff; border:1px solid #363636; border-radius:10px; padding:12px; margin-bottom:12px; resize:vertical; }
     .publish-error { display:none; padding:10px 12px; border-radius:10px; background:#3b171d; color:#ffc5ca; margin-bottom:12px; font-size:13px; word-break:break-word; }
@@ -477,6 +479,20 @@
       </div>
     </div>
 
+    <div id="confirmSheet" class="sheet-backdrop confirm-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="sheet confirm-sheet">
+        <div class="sheet-head">
+          <strong id="confirmTitle">Confirmation</strong>
+          <button type="button" class="secondary" id="confirmCloseBtn">✕</button>
+        </div>
+        <p id="confirmMessage" style="margin:0 0 16px;color:#e5e5e5;line-height:1.45;"></p>
+        <div class="row-gap" style="margin-top:0;">
+          <button type="button" class="secondary" id="confirmCancelBtn" style="flex:1;">Annuler</button>
+          <button type="button" class="danger" id="confirmOkBtn" style="flex:1;">Supprimer</button>
+        </div>
+      </div>
+    </div>
+
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
     <nav class="bottom-nav" aria-label="Navigation principale">
@@ -521,6 +537,12 @@
     const homeFeed = document.getElementById('homeFeed');
     const commentsSheet = document.getElementById('commentsSheet');
     const publishSheet = document.getElementById('publishSheet');
+    const confirmSheet = document.getElementById('confirmSheet');
+    const confirmTitleEl = document.getElementById('confirmTitle');
+    const confirmMessageEl = document.getElementById('confirmMessage');
+    const confirmOkBtn = document.getElementById('confirmOkBtn');
+    const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+    const confirmCloseBtn = document.getElementById('confirmCloseBtn');
     const publishErrorEl = document.getElementById('publishError');
     const publishSubmitBtn = document.getElementById('publishSubmitBtn');
     const cancelUploadBtn = document.getElementById('cancelUploadBtn');
@@ -532,7 +554,7 @@
     let cloudUser = null;
     let postsCache = [];
     let activePostId = null;
-    let activeFeedMode = 'for-you'; // 'for-you' | 'following' | 'favorites'
+    let activeFeedMode = 'for-you';
     let profileTab = 'mine';
     let soundOn = false;
     let searchQuery = '';
@@ -541,6 +563,7 @@
     let pendingHashHandled = false;
     let currentXhr = null;
     let previewUrl = null;
+    let confirmResolver = null;
     const likeInFlight = new Set();
     const favInFlight = new Set();
 
@@ -569,6 +592,32 @@
     function showNotice(msg) { notice.textContent = msg; notice.classList.add('show'); }
     function clearNotice() { notice.textContent = ''; notice.classList.remove('show'); }
     function formatCount(n) { return n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + ' K' : String(n); }
+
+    function confirmModal(message, { title = 'Confirmation', confirmLabel = 'Supprimer' } = {}) {
+      if (confirmResolver) {
+        confirmResolver(false);
+        confirmResolver = null;
+      }
+      confirmTitleEl.textContent = title;
+      confirmMessageEl.textContent = message;
+      confirmOkBtn.textContent = confirmLabel;
+      confirmSheet.classList.remove('hidden');
+      return new Promise((resolve) => {
+        confirmResolver = resolve;
+      });
+    }
+    function resolveConfirm(result) {
+      confirmSheet.classList.add('hidden');
+      const resolve = confirmResolver;
+      confirmResolver = null;
+      if (resolve) resolve(result);
+    }
+    confirmOkBtn.addEventListener('click', () => resolveConfirm(true));
+    confirmCancelBtn.addEventListener('click', () => resolveConfirm(false));
+    confirmCloseBtn.addEventListener('click', () => resolveConfirm(false));
+    confirmSheet.addEventListener('click', (e) => {
+      if (e.target === confirmSheet) resolveConfirm(false);
+    });
 
     function getLocalUser() { try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; } }
     function getUserHandle(u) {
@@ -1180,6 +1229,11 @@
         signupScreen.classList.remove('hidden');
       };
       document.getElementById('resetDemoBtn').onclick = async () => {
+        const ok = await confirmModal('Réinitialiser toutes les données locales (publications, messages, favoris, abonnements) ?', {
+          title: 'Réinitialiser le cache',
+          confirmLabel: 'Réinitialiser'
+        });
+        if (!ok) return;
         localStorage.removeItem(POSTS_KEY);
         localStorage.removeItem(MSGS_KEY);
         localStorage.removeItem(FAVS_KEY);
@@ -1193,7 +1247,14 @@
         btn.onclick = () => { profileTab = btn.dataset.ptab; renderProfile(); };
       });
       document.querySelectorAll('[data-delete-post]').forEach((btn) => {
-        btn.onclick = async () => { if (!confirm('Supprimer définitivement cette publication ?')) return; await deletePost(btn.dataset.deletePost); };
+        btn.onclick = async () => {
+          const ok = await confirmModal('Supprimer définitivement cette publication ?', {
+            title: 'Supprimer la publication',
+            confirmLabel: 'Supprimer'
+          });
+          if (!ok) return;
+          await deletePost(btn.dataset.deletePost);
+        };
       });
     }
 
@@ -1256,6 +1317,12 @@
     commentsList.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-del-comment]');
       if (!btn || !activePostId) return;
+      const ok = await confirmModal('Supprimer ce commentaire ?', {
+        title: 'Supprimer le commentaire',
+        confirmLabel: 'Supprimer'
+      });
+      if (!ok) return;
+
       const post = postsCache.find((p) => p.id === activePostId);
       if (!post) return;
       const key = btn.dataset.delComment;
