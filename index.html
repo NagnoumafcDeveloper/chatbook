@@ -240,6 +240,12 @@
       align-items:center;
       gap:15px;
     }
+    .reel-actions .avatar-wrap         { order: 0; }
+    .reel-actions [data-action="like"]     { order: 1; }
+    .reel-actions [data-action="comment"]  { order: 2; }
+    .reel-actions [data-action="favorite"] { order: 3; }
+    .reel-actions [data-action="share"]    { order: 4; }
+    .reel-actions [data-action="sound"]    { order: 5; }
     .avatar-wrap {
       position:relative;
       width:50px;
@@ -518,8 +524,8 @@
     let cloudUser = null;
     let postsCache = [];
     let activePostId = null;
-    let activeFeedMode = 'for-you'; // 'for-you' | 'following'
-    let profileTab = 'mine'; // 'mine' | 'favorites' | 'all'
+    let activeFeedMode = 'for-you';
+    let profileTab = 'mine';
     let soundOn = false;
     let searchQuery = '';
     let videoObserver = null;
@@ -977,13 +983,13 @@
                 <span class="action-icon" style="color:${p.liked ? '#ff2638' : '#ffffff'}"><svg width="30" height="30"><use href="#ic-heart"/></svg></span>
                 <span>${formatCount(p.likes)}</span>
               </button>
-              <button type="button" class="action-btn" data-action="favorite" aria-pressed="${p.favorited ? 'true' : 'false'}" aria-label="Favori">
-                <span class="action-icon" style="color:${p.favorited ? '#facc15' : '#ffffff'}"><svg width="30" height="30"><use href="#ic-star"/></svg></span>
-                <span>${p.favorited ? 'Sauvé' : 'Favori'}</span>
-              </button>
               <button type="button" class="action-btn" data-action="comment">
                 <span class="action-icon"><svg width="28" height="28"><use href="#ic-comment"/></svg></span>
                 <span>${commentCount}</span>
+              </button>
+              <button type="button" class="action-btn" data-action="favorite" aria-pressed="${p.favorited ? 'true' : 'false'}" aria-label="Favori">
+                <span class="action-icon" style="color:${p.favorited ? '#facc15' : '#ffffff'}"><svg width="30" height="30"><use href="#ic-star"/></svg></span>
+                <span>${p.favorited ? 'Sauvé' : 'Favori'}</span>
               </button>
               <button type="button" class="action-btn" data-action="share">
                 <span class="action-icon"><svg width="28" height="28"><use href="#ic-share"/></svg></span>
