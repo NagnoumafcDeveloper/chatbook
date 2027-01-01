@@ -235,6 +235,16 @@
     }
     .empty-feed .card { max-width:340px; margin:0; }
 
+    .load-more-reel {
+      scroll-snap-align:start;
+      height:160px;
+      display:grid;
+      place-items:center;
+      padding:20px;
+      background:#0b0b0b;
+      border-top:1px solid #1d1d1d;
+    }
+
     .reel-actions {
       position:absolute;
       right:12px;
@@ -300,21 +310,35 @@
       right:76px;
       bottom:22px;
       z-index:10;
-      pointer-events:none;
       text-shadow:0 2px 8px rgba(0,0,0,.9);
     }
-    .reel-meta .handle { font-size:16px; font-weight:700; margin-bottom:6px; }
-    .reel-meta .caption { font-size:14px; line-height:1.38; margin:0 0 10px; color:#f4f4f4; }
-    .reel-meta .sound { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#e2e2e2; }
+    .reel-meta .handle {
+      display:inline-block;
+      font-size:16px;
+      font-weight:700;
+      margin-bottom:6px;
+      background:transparent;
+      border:0;
+      color:#fff;
+      padding:0;
+      text-align:left;
+      text-decoration:underline;
+      text-decoration-color:rgba(255,255,255,.35);
+      text-underline-offset:3px;
+    }
+    .reel-meta .caption { font-size:14px; line-height:1.38; margin:0 0 10px; color:#f4f4f4; pointer-events:none; }
+    .reel-meta .sound { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#e2e2e2; pointer-events:none; }
 
     .page-panel { padding:74px 16px 86px; max-width:640px; margin:0 auto; }
     .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:12px; }
     .secondary { background:#242424; color:#fff; border:1px solid #3c3c3c; border-radius:9px; padding:9px 13px; }
     .secondary.active { background:#2f2a14; border-color:var(--gold); color:var(--gold); }
+    .secondary.sm { padding:6px 10px; font-size:12.5px; border-radius:8px; }
     .danger { background:#3b1218; color:#ff9ca4; border:1px solid #6e202b; border-radius:9px; padding:8px 12px; font-weight:600; }
     .danger.sm { padding:4px 9px; font-size:12px; border-radius:7px; }
     .row-gap { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
     .post-header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+    .post-actions { display:flex; gap:6px; flex-wrap:wrap; }
     .post-badge { display:inline-block; font-size:11px; color:var(--muted); background:#202020; border:1px solid #333; padding:2px 8px; border-radius:999px; margin-top:4px; }
     .section-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:18px 0 10px; flex-wrap:wrap; }
     .section-head h3 { margin:0; font-size:17px; }
@@ -460,6 +484,22 @@
       </div>
     </div>
 
+    <div id="editCaptionSheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editCaptionTitle">
+      <div class="sheet">
+        <div class="sheet-head">
+          <strong id="editCaptionTitle">Modifier la légende</strong>
+          <button type="button" class="secondary" id="closeEditCaption">✕</button>
+        </div>
+        <form id="editCaptionForm">
+          <textarea id="editCaptionInput" placeholder="Nouvelle légende..."></textarea>
+          <div class="row-gap" style="margin-top:0;">
+            <button type="submit" class="primary" id="saveCaptionBtn" style="flex:1;">Enregistrer</button>
+            <button type="button" class="secondary" id="cancelEditCaption">Annuler</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div id="publishSheet" class="sheet-backdrop hidden">
       <div class="sheet">
         <div class="sheet-head">
@@ -512,6 +552,7 @@
     const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
     const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
     const STORAGE_BUCKET = 'videos';
+    const PAGE_SIZE = 10;
 
     const USER_KEY = 'chatbook_user_v2';
     const POSTS_KEY = 'chatbook_posts_v2';
@@ -536,6 +577,8 @@
     const feedTabsEl = document.getElementById('feedTabs');
     const homeFeed = document.getElementById('homeFeed');
     const commentsSheet = document.getElementById('commentsSheet');
+    const editCaptionSheet = document.getElementById('editCaptionSheet');
+    const editCaptionInput = document.getElementById('editCaptionInput');
     const publishSheet = document.getElementById('publishSheet');
     const confirmSheet = document.getElementById('confirmSheet');
     const confirmTitleEl = document.getElementById('confirmTitle');
@@ -553,8 +596,12 @@
     let isLoginMode = false;
     let cloudUser = null;
     let postsCache = [];
+    let hasMoreCloudPosts = false;
+    let loadingMorePosts = false;
     let activePostId = null;
+    let editingPostId = null;
     let activeFeedMode = 'for-you';
+    let creatorFilterHandle = null;
     let profileTab = 'mine';
     let soundOn = false;
     let searchQuery = '';
@@ -815,27 +862,39 @@
       showToast(soundOn ? 'Son activé' : 'Son coupé');
     }
 
-    async function fetchCloudPosts() {
+    async function fetchCloudPosts({ offset = 0, limit = PAGE_SIZE } = {}) {
+      const from = offset;
+      const to = offset + limit - 1;
       const { data: posts, error } = await supabaseClient
         .from('posts')
         .select('*')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .range(from, to);
       if (error) throw error;
 
-      const { data: comments } = await supabaseClient
-        .from('comments')
-        .select('*')
-        .order('created_at', { ascending: true });
+      const postRows = posts || [];
+      const postIds = postRows.map((p) => p.id);
+
+      let comments = [];
+      if (postIds.length) {
+        const { data: cRows } = await supabaseClient
+          .from('comments')
+          .select('*')
+          .in('post_id', postIds)
+          .order('created_at', { ascending: true });
+        comments = cRows || [];
+      }
 
       const likedPostIds = new Set();
       const favPostIds = getSavedSet(FAVS_KEY);
       const followedHandles = getSavedSet(FOLLOWS_KEY);
 
-      if (cloudUser) {
+      if (cloudUser && postIds.length) {
         const { data: likesRows } = await supabaseClient
           .from('post_likes')
           .select('post_id')
-          .eq('user_id', cloudUser.id);
+          .eq('user_id', cloudUser.id)
+          .in('post_id', postIds);
         (likesRows || []).forEach((r) => likedPostIds.add(r.post_id));
 
         const { data: favRows, error: favErr } = await supabaseClient
@@ -850,7 +909,7 @@
       }
 
       const commentsByPost = new Map();
-      (comments || []).forEach((c) => {
+      comments.forEach((c) => {
         if (!commentsByPost.has(c.post_id)) commentsByPost.set(c.post_id, []);
         commentsByPost.get(c.post_id).push({
           id: c.id,
@@ -860,7 +919,7 @@
         });
       });
 
-      return (posts || []).map((row) => {
+      const mapped = postRows.map((row) => {
         const list = commentsByPost.get(row.id) || [];
         const isImageUrl = typeof row.video_url === 'string' && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(row.video_url);
         const mediaType = row.has_video ? 'video' : (isImageUrl ? 'image' : 'none');
@@ -884,17 +943,21 @@
           comments: list
         };
       });
+
+      return { items: mapped, hasMore: postRows.length === limit };
     }
 
-    async function refreshPosts() {
+    async function refreshPosts({ resetCount = false } = {}) {
       const favIds = getSavedSet(FAVS_KEY);
       const followedHandles = getSavedSet(FOLLOWS_KEY);
 
       if (supabaseClient && cloudUser) {
         try {
-          const cloudPosts = await fetchCloudPosts();
-          if (Array.isArray(cloudPosts) && cloudPosts.length > 0) {
-            postsCache = cloudPosts;
+          const targetLimit = resetCount ? PAGE_SIZE : Math.max(PAGE_SIZE, postsCache.length);
+          const { items, hasMore } = await fetchCloudPosts({ offset: 0, limit: targetLimit });
+          hasMoreCloudPosts = hasMore;
+          if (items.length > 0) {
+            postsCache = items;
             return;
           }
         } catch (err) {
@@ -902,6 +965,7 @@
         }
       }
 
+      hasMoreCloudPosts = false;
       const fallback = getLocalPosts();
       postsCache = (fallback.length ? fallback : getDefaultPosts()).map((p) => ({
         ...p,
@@ -918,7 +982,30 @@
       }));
     }
 
+    async function loadMoreCloudPosts() {
+      if (!supabaseClient || !cloudUser || !hasMoreCloudPosts || loadingMorePosts) return;
+      loadingMorePosts = true;
+      await renderFeed();
+      try {
+        const { items, hasMore } = await fetchCloudPosts({ offset: postsCache.length, limit: PAGE_SIZE });
+        hasMoreCloudPosts = hasMore;
+        const existingIds = new Set(postsCache.map((p) => p.id));
+        const fresh = items.filter((p) => !existingIds.has(p.id));
+        postsCache = postsCache.concat(fresh);
+        if (!fresh.length) hasMoreCloudPosts = false;
+      } catch (err) {
+        showToast('Erreur chargement suite du feed');
+        console.warn(err);
+      } finally {
+        loadingMorePosts = false;
+        await renderFeed();
+      }
+    }
+
     function getFilteredFeedPosts() {
+      if (creatorFilterHandle) {
+        return postsCache.filter((p) => p.handle === creatorFilterHandle);
+      }
       if (activeFeedMode === 'following') {
         const followedHandles = getSavedSet(FOLLOWS_KEY);
         return postsCache.filter((p) => p.followed || followedHandles.has(p.handle));
@@ -932,7 +1019,7 @@
 
     function syncFeedTabsUI() {
       feedTabsEl.querySelectorAll('.feed-tab').forEach((btn) => {
-        const active = btn.dataset.feed === activeFeedMode;
+        const active = !creatorFilterHandle && btn.dataset.feed === activeFeedMode;
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
@@ -1004,21 +1091,25 @@
       const visiblePosts = getFilteredFeedPosts();
 
       if (!visiblePosts.length) {
+        const isCreator = Boolean(creatorFilterHandle);
         const isFav = activeFeedMode === 'favorites';
         homeFeed.innerHTML = `
           <div class="empty-feed">
             <div class="card">
-              <strong>${isFav ? 'Aucun favori pour le moment' : 'Aucun abonnement pour le moment'}</strong>
+              <strong>${isCreator ? `Aucune publication pour ${esc(creatorFilterHandle)}` : (isFav ? 'Aucun favori pour le moment' : 'Aucun abonnement pour le moment')}</strong>
               <p style="color:var(--muted);font-size:13.5px;margin:8px 0 14px;">
-                ${isFav
-                  ? 'Appuie sur l’étoile <strong>Favori</strong> sur une publication dans <em>Pour toi</em> pour la retrouver ici.'
-                  : 'Clique sur le <strong>+</strong> sous l’avatar d’un créateur dans <em>Pour toi</em> pour le retrouver ici.'}
+                ${isCreator
+                  ? 'Reviens au feed principal pour explorer d’autres créateurs.'
+                  : (isFav
+                    ? 'Appuie sur l’étoile <strong>Favori</strong> sur une publication dans <em>Pour toi</em> pour la retrouver ici.'
+                    : 'Clique sur le <strong>+</strong> sous l’avatar d’un créateur dans <em>Pour toi</em> pour le retrouver ici.')}
               </p>
               <button type="button" class="primary" id="backToForYouBtn">Retour à Pour toi</button>
             </div>
           </div>
         `;
         document.getElementById('backToForYouBtn')?.addEventListener('click', async () => {
+          creatorFilterHandle = null;
           activeFeedMode = 'for-you';
           await renderFeed();
         });
@@ -1046,7 +1137,22 @@
         return `<video class="reel-bg" src="${esc(src)}" loop playsinline preload="metadata" ${soundOn ? '' : 'muted'}></video>`;
       }));
 
-      homeFeed.innerHTML = visiblePosts.map((p, i) => {
+      const creatorBanner = creatorFilterHandle
+        ? `<div class="card" style="position:sticky;top:58px;z-index:20;margin:0 12px 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(21,21,21,.92);backdrop-filter:blur(8px);">
+             <span style="font-size:13.5px;">Profil : <strong>${esc(creatorFilterHandle)}</strong> (${visiblePosts.length})</span>
+             <button type="button" class="secondary sm" id="clearCreatorFilterBtn">Retour au feed</button>
+           </div>`
+        : '';
+
+      const loadMoreBlock = (!creatorFilterHandle && activeFeedMode === 'for-you' && hasMoreCloudPosts)
+        ? `<div class="load-more-reel">
+             <button type="button" class="secondary" id="loadMoreBtn" ${loadingMorePosts ? 'disabled' : ''}>
+               ${loadingMorePosts ? 'Chargement...' : 'Charger plus de vidéos'}
+             </button>
+           </div>`
+        : '';
+
+      homeFeed.innerHTML = creatorBanner + visiblePosts.map((p, i) => {
         const commentCount = p.id === 'p1' && p.comments.length <= 1 ? (p.commentDisplay ?? 128) : p.comments.length;
         return `
           <article class="reel ${p.hasVideo ? 'is-paused' : ''}" data-id="${esc(p.id)}" data-bg="${esc(safeBg(p.bg))}">
@@ -1080,13 +1186,19 @@
               </button>
             </div>
             <div class="reel-meta">
-              <div class="handle">${esc(p.handle)}</div>
+              <button type="button" class="handle" data-open-creator="${esc(p.handle)}">${esc(p.handle)}</button>
               <p class="caption">${esc(p.caption)}</p>
               <div class="sound"><svg width="14" height="14"><use href="#ic-note"/></svg>${esc(p.sound)}</div>
             </div>
           </article>
         `;
-      }).join('');
+      }).join('') + loadMoreBlock;
+
+      document.getElementById('clearCreatorFilterBtn')?.addEventListener('click', async () => {
+        creatorFilterHandle = null;
+        await renderFeed();
+      });
+      document.getElementById('loadMoreBtn')?.addEventListener('click', loadMoreCloudPosts);
 
       setupVideoObserver();
       syncSoundUI();
@@ -1099,10 +1211,21 @@
       document.getElementById('discoverPage').innerHTML = `
         <h2>Découvrir</h2>
         <input id="discoverSearch" class="field" type="search" placeholder="Rechercher un compte ou une légende..." value="${esc(searchQuery)}">
-        ${posts.length ? posts.map((p) => `<div class="card"><strong>${esc(p.handle)}</strong><p>${esc(p.caption)}</p></div>`).join('') : '<div class="card">Aucun résultat.</div>'}
+        ${posts.length ? posts.map((p) => `
+          <div class="card">
+            <button type="button" class="handle" data-open-creator="${esc(p.handle)}" style="background:none;border:0;color:#fff;padding:0;font-weight:700;text-decoration:underline;">${esc(p.handle)}</button>
+            <p style="margin:6px 0 0;">${esc(p.caption)}</p>
+          </div>
+        `).join('') : '<div class="card">Aucun résultat.</div>'}
       `;
       const input = document.getElementById('discoverSearch');
       input.oninput = () => { searchQuery = input.value; renderDiscover(); };
+      document.getElementById('discoverPage').querySelectorAll('[data-open-creator]').forEach((btn) => {
+        btn.onclick = async () => {
+          creatorFilterHandle = btn.dataset.openCreator;
+          await switchTab('home');
+        };
+      });
     }
 
     async function renderMessages() {
@@ -1151,6 +1274,51 @@
       }
       return local || { firstName:'Invité', lastName:'', email:'', handle:'@invite' };
     }
+
+    function openEditCaption(postId) {
+      const post = postsCache.find((p) => p.id === postId);
+      if (!post) return;
+      editingPostId = postId;
+      editCaptionInput.value = post.caption || '';
+      editCaptionSheet.classList.remove('hidden');
+      editCaptionInput.focus();
+    }
+    function closeEditCaption() {
+      editingPostId = null;
+      editCaptionSheet.classList.add('hidden');
+    }
+    document.getElementById('closeEditCaption').onclick = closeEditCaption;
+    document.getElementById('cancelEditCaption').onclick = closeEditCaption;
+
+    document.getElementById('editCaptionForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!editingPostId) return;
+      const post = postsCache.find((p) => p.id === editingPostId);
+      if (!post) return;
+      const nextCaption = editCaptionInput.value.trim();
+
+      if (supabaseClient && cloudUser && post.userId === cloudUser.id && !post.id.startsWith('p')) {
+        const { error } = await supabaseClient
+          .from('posts')
+          .update({ caption: nextCaption })
+          .eq('id', post.id)
+          .eq('user_id', cloudUser.id);
+        if (error) {
+          showToast(`Modification refusée : ${error.message || 'RLS update'}`);
+          return;
+        }
+      } else {
+        const localPosts = getLocalPosts();
+        const found = localPosts.find((p) => p.id === post.id);
+        if (found) found.caption = nextCaption;
+        saveLocalPosts(localPosts);
+      }
+
+      post.caption = nextCaption;
+      closeEditCaption();
+      showToast('Légende mise à jour');
+      renderProfile();
+    });
 
     async function deletePost(postId) {
       const post = postsCache.find((p) => p.id === postId);
@@ -1206,20 +1374,24 @@
             <button type="button" class="secondary ${profileTab === 'all' ? 'active' : ''}" data-ptab="all">Tout</button>
           </div>
         </div>
-        ${list.length ? list.map((p) => `
-          <div class="card" data-post-id="${esc(p.id)}">
-            <div class="post-header">
-              <div>
-                <strong>${esc(p.handle)}</strong>
-                <div class="post-badge">${p.videoUrl ? 'Cloud Supabase' : (p.hasVideo || p.mediaType === 'image' ? 'Local' : 'Carte')} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
+        ${list.length ? list.map((p) => {
+          const canOwn = (cloudUser && p.userId === cloudUser.id) || !supabaseClient;
+          return `
+            <div class="card" data-post-id="${esc(p.id)}">
+              <div class="post-header">
+                <div>
+                  <strong>${esc(p.handle)}</strong>
+                  <div class="post-badge">${p.videoUrl ? 'Cloud Supabase' : (p.hasVideo || p.mediaType === 'image' ? 'Local' : 'Carte')} · ${formatCount(p.likes)} j'aime · ${p.comments.length} comm.</div>
+                </div>
+                <div class="post-actions">
+                  ${canOwn ? `<button type="button" class="secondary sm" data-edit-post="${esc(p.id)}">Modifier</button>` : ''}
+                  ${canOwn ? `<button type="button" class="danger" data-delete-post="${esc(p.id)}">Supprimer</button>` : ''}
+                </div>
               </div>
-              ${((cloudUser && p.userId === cloudUser.id) || !supabaseClient)
-                ? `<button type="button" class="danger" data-delete-post="${esc(p.id)}">Supprimer</button>`
-                : ''}
+              <p style="margin:10px 0 4px;">${esc(p.caption)}</p>
             </div>
-            <p style="margin:10px 0 4px;">${esc(p.caption)}</p>
-          </div>
-        `).join('') : '<div class="card" style="color:var(--muted);">Aucune publication dans cet onglet.</div>'}
+          `;
+        }).join('') : '<div class="card" style="color:var(--muted);">Aucune publication dans cet onglet.</div>'}
       `;
       document.getElementById('logoutBtn').onclick = async () => {
         if (supabaseClient && cloudUser) await supabaseClient.auth.signOut().catch(() => {});
@@ -1239,12 +1411,15 @@
         localStorage.removeItem(FAVS_KEY);
         localStorage.removeItem(FOLLOWS_KEY);
         await clearVideoDb().catch(() => {});
-        await refreshPosts();
+        await refreshPosts({ resetCount: true });
         showToast('Cache local réinitialisé');
         renderProfile();
       };
       document.querySelectorAll('[data-ptab]').forEach((btn) => {
         btn.onclick = () => { profileTab = btn.dataset.ptab; renderProfile(); };
+      });
+      document.querySelectorAll('[data-edit-post]').forEach((btn) => {
+        btn.onclick = () => openEditCaption(btn.dataset.editPost);
       });
       document.querySelectorAll('[data-delete-post]').forEach((btn) => {
         btn.onclick = async () => {
@@ -1279,7 +1454,12 @@
 
     feedTabsEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('.feed-tab');
-      if (!btn || btn.dataset.feed === activeFeedMode) return;
+      if (!btn) return;
+      creatorFilterHandle = null;
+      if (btn.dataset.feed === activeFeedMode) {
+        await renderFeed();
+        return;
+      }
       activeFeedMode = btn.dataset.feed;
       await renderFeed();
     });
@@ -1426,6 +1606,14 @@
     });
 
     homeFeed.addEventListener('click', async (e) => {
+      const creatorBtn = e.target.closest('[data-open-creator]');
+      if (creatorBtn) {
+        creatorFilterHandle = creatorBtn.dataset.openCreator;
+        await renderFeed();
+        showToast(`Affichage de ${creatorFilterHandle}`);
+        return;
+      }
+
       const reel = e.target.closest('.reel');
       if (!reel) return;
       const el = e.target.closest('[data-action]');
@@ -1689,6 +1877,7 @@
         setPublishError('');
         publishSheet.classList.add('hidden');
         showToast('Publication en ligne');
+        creatorFilterHandle = null;
         activeFeedMode = 'for-you';
         await switchTab('home');
       } catch (err) {
